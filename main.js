@@ -113,10 +113,16 @@ const Sfx = {
   // short choke, and a shout whose pitch cracks at the top.
   scream(vol, seed, x, z) {
     const c = this.ctx, t = c.currentTime + 0.02;
+    // a multi-kill would stack several screams at once, which overloads phone audio (crackle):
+    // at most 2 at a time, and never two starting within 0.3 s
+    this.screams = (this.screams || []).filter((e) => e > t);
+    if (this.screams.length >= 2 || t - (this.lastScream || -9) < 0.3) return;
+    this.lastScream = t;
     const kind = (seed + ((Math.random() * 3) | 0)) % 3;
     const out = x !== undefined ? this.panTo(x, z) : this.master;
     const base = 190 + (seed % 9) * 16 + Math.random() * 25;
     const len = kind === 0 ? 1.15 : kind === 1 ? 0.55 : 0.9;
+    this.screams.push(t + len + 0.15);
     // pitch contour
     const pts = kind === 0 ? [[0, 0.8], [0.07, 1.35], [0.5, 1.25], [0.85, 0.75], [len, 0.45]]
       : kind === 1 ? [[0, 1.0], [0.05, 1.2], [0.25, 0.8], [len, 0.42]]
@@ -679,6 +685,22 @@ const slashGeo = new THREE.RingGeometry(0.45, 0.72, 24, 1, -1.1, 2.2);
 const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.06, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }), 120);
 pathDots.count = 0; pathDots.renderOrder = 4; pathDots.frustumCulled = false;
 scene.add(pathDots);
+// Keep one of every effect material alive in the scene (tiny, far below the floor). Kill effects make and
+// throw away their own materials; without these, the phone would have to rebuild the shader for every
+// double/triple kill, which froze the game for a moment.
+{
+  const keep = new THREE.Group(); keep.position.set(0, -500, 0); keep.scale.setScalar(0.001);
+  const add = (o) => { o.frustumCulled = false; keep.add(o); };
+  const plane = new THREE.PlaneGeometry(1, 1);
+  add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+  add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: ringTex, color: 0xffffff, transparent: true, depthWrite: false })));
+  add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })));
+  add(new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })));
+  add(new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ map: bloodTex, transparent: true, depthWrite: false, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 })));
+  add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
+  add(new THREE.Mesh(partGeo, partMats.blood)); add(new THREE.Mesh(partGeo, partMats.spark));
+  scene.add(keep);
+}
 
 function spawnBullet(x, z, dx, dz, owner, w) {
   const m = new THREE.Mesh(bulletGeo, bulletMat);
@@ -742,7 +764,7 @@ function trailDot(x, y, z, color, size) {
   fx.trail.push({ m: sp, t: 0, life: 0.45, vy: rnd(0.4, 1.4), s: size });
 }
 function afterimage(A, color) {
-  if (fx.ghosts.length > 14) return;
+  if (fx.ghosts.length > 8) return;
   A.v.body.updateMatrixWorld(true);
   const g = A.v.body.clone(true);
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -1764,7 +1786,7 @@ function updateVisuals(dt) {
           const n = tier >= 3 ? 2 : 1;
           for (let i = 0; i < n; i++) trailDot(a.x + rnd(-0.2, 0.2), rnd(0.2, tier >= 3 ? 1.3 : 0.7), a.z + rnd(-0.2, 0.2), tier >= 2 ? col : 0xb9a6ff, rnd(0.25, 0.35) + tier * 0.07);
         }
-        if (tier >= 2) { a.ghostT = (a.ghostT || 0) - dt; if (a.ghostT <= 0 && Math.hypot(a.vx, a.vz) > 1) { a.ghostT = Math.max(0.04, 0.09 - tier * 0.01); afterimage(a, col); } }
+        if (tier >= 2) { a.ghostT = (a.ghostT || 0) - dt; if (a.ghostT <= 0 && Math.hypot(a.vx, a.vz) > 1) { a.ghostT = Math.max(0.07, 0.11 - tier * 0.01); afterimage(a, col); } }
       }
       a.glow = tier >= 2 ? col : 0;
     }
@@ -2000,6 +2022,9 @@ $('supBtn').onclick = () => {
 $('supClose').onclick = () => showScreen('menu');
 // ---- What's new: add an entry at the top for every update; it pops up once for returning players ----
 const CHANGELOG = [
+  { v: '1.4.1', date: '20 Dec 2026', items: [
+    'Fixed the freeze and sound crackle during double and triple kills.',
+  ] },
   { v: '1.4', date: '20 Dec 2026', items: [
     'More guards: rooms allow up to 11 AI guards, Quick Play fills up to 10, and higher solo levels bring up to 14.',
     'Friends: tap Add friend after an online match, see when friends are online, and invite or join them.',
