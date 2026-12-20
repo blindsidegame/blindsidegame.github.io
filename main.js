@@ -227,7 +227,7 @@ const Sfx = {
         case 'heal': [660, 880, 1100].forEach((f, i) => this.tone(0.2, 'sine', f, f * 1.02, 0.18 * vol, i * 0.07)); this.noise(0.3, 'bandpass', 900, 0.6, 0.2 * vol); break;
         case 'step': this.noise(0.05, 'lowpass', 520, 1.4, 0.16 * vol); this.tone(0.04, 'sine', 120, 70, 0.06 * vol); break;
         case 'stalk': // the hidden assassin's step: heavy heel, gritty scrape
-          this.tone(0.11, 'sine', 95, 45, 0.55 * vol); this.noise(0.08, 'bandpass', 1150, 1.3, 0.5 * vol); this.noise(0.16, 'lowpass', 320, 1, 0.4 * vol);
+          this.tone(0.11, 'sine', 95, 45, 0.55 * vol); this.noise(0.07, 'bandpass', 900, 1.3, 0.25 * vol); this.noise(0.14, 'lowpass', 300, 1, 0.3 * vol);
           this.noise(0.09, 'bandpass', 2200, 0.8, 0.07 * vol, 0.05); break;
         case 'heart': this.tone(0.12, 'sine', 62, 42, 0.5 * vol); this.tone(0.12, 'sine', 58, 40, 0.38 * vol, 0.2); break;
         case 'stab': this.noise(0.16, 'bandpass', 2200, 1.4, 0.35 * vol); this.tone(0.16, 'sine', 150, 40, 0.7 * vol); break;
@@ -264,7 +264,7 @@ const Music = {
     // drone
     this.droneF = c.createBiquadFilter(); this.droneF.type = 'lowpass'; this.droneF.frequency.value = 260; this.droneF.Q.value = 3;
     this.droneG = c.createGain(); this.droneG.gain.value = 0.11;
-    for (const [f, d] of [[73.42, 0], [73.42, 7], [110, -5], [36.71, 0]]) { const o = c.createOscillator(); o.type = f < 50 ? 'sine' : 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(this.droneF); o.start(); }
+    for (const [f, d] of [[73.42, 0], [73.42, 7], [110, -5], [36.71, 0]]) { const o = c.createOscillator(); o.type = f < 50 ? 'sine' : 'triangle'; o.frequency.value = f; o.detune.value = d; o.connect(this.droneF); o.start(); }
     const lfo = c.createOscillator(); lfo.frequency.value = 0.07; const lg = c.createGain(); lg.gain.value = 120; lfo.connect(lg); lg.connect(this.droneF.frequency); lfo.start();
     this.droneF.connect(this.droneG); this.droneG.connect(this.bus);
     // tremolo strings for tension
@@ -272,16 +272,12 @@ const Music = {
     this.strG = c.createGain(); this.strG.gain.value = 0;
     const trem = c.createGain(); trem.gain.value = 0.5;
     const tl = c.createOscillator(); tl.frequency.value = 9; const tg = c.createGain(); tg.gain.value = 0.5; tl.connect(tg); tg.connect(trem.gain); tl.start();
-    for (const [f, d] of [[587.3, 4], [698.5, -6], [880, 3], [1174.7, -3]]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(this.strF); o.start(); }
+    for (const [f, d] of [[587.3, 4], [698.5, -6], [880, 3], [1174.7, -3]]) { const o = c.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = d; o.connect(this.strF); o.start(); }
     this.strF.connect(trem); trem.connect(this.strG); this.strG.connect(this.bus);
     // dread: sub rumble + breathy wind, raised as a hidden assassin gets close
     this.dread = c.createGain(); this.dread.gain.value = 0; this.dread.connect(Sfx.out);
     const sub = c.createOscillator(); sub.type = 'sine'; sub.frequency.value = 41; sub.connect(this.dread); sub.start();
     const sub2 = c.createOscillator(); sub2.type = 'triangle'; sub2.frequency.value = 43.5; const s2g = c.createGain(); s2g.gain.value = 0.5; sub2.connect(s2g); s2g.connect(this.dread); sub2.start();
-    const wind = c.createBufferSource(); wind.buffer = Sfx.nb; wind.loop = true;
-    const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 500; wf.Q.value = 1.5;
-    const wl = c.createOscillator(); wl.frequency.value = 0.3; const wlg = c.createGain(); wlg.gain.value = 250; wl.connect(wlg); wlg.connect(wf.frequency); wl.start();
-    const wg = c.createGain(); wg.gain.value = 0.5; wind.connect(wf); wf.connect(wg); wg.connect(this.dread); wind.start();
     this.nextT = c.currentTime + 0.1;
     this.timer = setInterval(() => this.tick(), 30);
   },
@@ -307,10 +303,10 @@ const Music = {
     o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + 0.25);
   },
   hat(t, v) {
-    const c = Sfx.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = Sfx.nb; f.type = 'highpass'; f.frequency.value = 7000;
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    s.connect(f); f.connect(g); g.connect(this.bus); s.start(t); s.stop(t + 0.06);
+    const c = Sfx.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.value = 3200;
+    g.gain.setValueAtTime(v * 0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + 0.04);
   },
   tick() {
     const c = Sfx.ctx;
@@ -1901,14 +1897,23 @@ function musicTick(dt) {
   if (S.role === 'g' && me && me.alive && A && A.alive && !A.visibleToMe && S.phase === 'play') near = clamp(1 - Math.hypot(A.x - me.x, A.z - me.z) / 7, 0, 1);
   Music.near = lerp(Music.near || 0, near, damp(3, dt));
   const t = Sfx.ctx.currentTime;
-  Music.dread.gain.setTargetAtTime(Music.on() || Sfx.sfxOn() ? Music.near * 0.55 : 0, t, 0.1);
-  Music.bus.gain.setTargetAtTime(Music.on() ? 0.42 * (1 - Music.near * 0.7) : 0, t, 0.15);
+  const inMatch = (S.phase === 'play' || S.phase === 'count') && S.mode !== 'menu';
+  Music.dread.gain.setTargetAtTime(inMatch && (Music.on() || Sfx.sfxOn()) ? Music.near * 0.55 : 0, t, 0.1);
+  Music.bus.gain.setTargetAtTime(inMatch && Music.on() ? 0.42 * (1 - Music.near * 0.7) : 0, t, inMatch ? 0.15 : 0.05);
   if (me && me.kind === 'a' && me.alive && S.phase === 'play' && me.hp < 35) {
     heartT -= dt;
     if (heartT <= 0) { heartT = me.hp < 20 ? 0.55 : 0.8; Sfx.play('heart', 0.9); }
   }
 }
 
+
+// pause all sound when the game is in the background or closed, resume when it comes back
+document.addEventListener('visibilitychange', () => {
+  const c = Sfx.ctx; if (!c) return;
+  if (document.hidden) { if (c.state === 'running') c.suspend().catch(() => {}); }
+  else if (c.state === 'suspended') c.resume().catch(() => {});
+});
+addEventListener('pagehide', () => { try { if (Sfx.ctx) Sfx.ctx.suspend(); } catch (e) {} });
 // ================================================================ camera
 const cam = { x: 0, z: 0, snap: true, ext: null, extKey: '' };
 function camHeight() {
@@ -2022,6 +2027,10 @@ $('supBtn').onclick = () => {
 $('supClose').onclick = () => showScreen('menu');
 // ---- What's new: add an entry at the top for every update; it pops up once for returning players ----
 const CHANGELOG = [
+  { v: '1.4.2', date: '20 Dec 2026', items: [
+    'Removed the background hiss: smoother music, no more static.',
+    'Music stops when you exit a match, and all sound pauses when you leave the app.',
+  ] },
   { v: '1.4.1', date: '20 Dec 2026', items: [
     'Fixed the freeze and sound crackle during double and triple kills.',
   ] },
@@ -2305,7 +2314,13 @@ function checkInvites() {
 }
 setInterval(() => { checkInvites(); friendAd(); if (!$('friends').hidden) renderFriends(); }, 3000);
 
-function toMenu() { startAttract(); showScreen('menu'); refreshMenu(); renderRoomList(); }
+function hushAudio() { // cut music and dread at once (musicTick keeps them off outside a match)
+  if (!Music.started || !Sfx.ctx) return;
+  const t = Sfx.ctx.currentTime;
+  for (const g of [Music.bus.gain, Music.dread.gain]) { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.08); }
+  Music.near = 0;
+}
+function toMenu() { hushAudio(); startAttract(); showScreen('menu'); refreshMenu(); renderRoomList(); }
 
 // ================================================================ input
 const ray = new THREE.Raycaster();
