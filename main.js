@@ -42,8 +42,9 @@ const WEAPON_KEYS = Object.keys(WEAPONS);
 // per-match limits so a team can't be all shields and shotguns
 const WEAPON_LIMIT = { shieldShotgun: 1, sniper: 1, shield: 2, shotgun: 2, rifle: 99 };
 const WEAPON_FALLBACK = { shieldShotgun: ['shield', 'shotgun'], sniper: [], shield: ['shotgun'], shotgun: [], rifle: [] };
-const GUARD_CAP = [6, 5]; // Warehouse, Offices; generated maps get 6
-const guardCap = (mapKey) => (typeof mapKey === 'number' ? GUARD_CAP[mapKey] || 6 : 6);
+const GUARD_CAP = [12, 10]; // Warehouse, Offices; generated maps get 12
+const MAX_BOTS = 11;
+const guardCap = (mapKey) => (typeof mapKey === 'number' ? GUARD_CAP[mapKey] || 12 : 12);
 function assignWeapons(prefs, used = {}) {
   return prefs.map((w) => {
     for (const k of [w, ...(WEAPON_FALLBACK[w] || []), 'rifle']) {
@@ -77,9 +78,17 @@ const Sfx = {
       const C = window.AudioContext || window.webkitAudioContext;
       this.ctx = new C();
       const c = this.ctx;
-      const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; comp.connect(c.destination);
-      this.out = c.createGain(); this.out.gain.value = 0.9; this.out.connect(comp);
-      this.master = c.createGain(); this.master.gain.value = this.sfxOn() ? 0.6 : 0; this.master.connect(this.out);
+      // gentle bus compressor, then a hard limiter so stacked sounds never clip
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 18; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.3;
+      const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.12;
+      const fin = c.createGain(); fin.gain.value = 0.85;
+      comp.connect(lim); lim.connect(fin); fin.connect(c.destination);
+      this.out = c.createGain(); this.out.gain.value = 0.7;
+      // tame the harsh top end (phone speakers turn it into a crackle)
+      const shelf = c.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 5000; shelf.gain.value = -5;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 11000; lp.Q.value = 0.5;
+      this.out.connect(shelf); shelf.connect(lp); lp.connect(comp);
+      this.master = c.createGain(); this.master.gain.value = this.sfxOn() ? 0.45 : 0; this.master.connect(this.out);
       // a short room reverb, used by screams, thuds and music
       const irLen = c.sampleRate * 1.6, ir = c.createBuffer(2, irLen, c.sampleRate);
       for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < irLen; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / irLen, 3); }
@@ -87,7 +96,7 @@ const Sfx = {
       this.verbIn = c.createGain(); this.verbIn.gain.value = 0.5;
       this.verbIn.connect(this.verb); this.verb.connect(this.out);
       this.grit = c.createWaveShaper();
-      const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 3.2); }
+      const curve = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; curve[i] = Math.tanh(x * 1.8) / Math.tanh(1.8); }
       this.grit.curve = curve;
       setTimeout(() => Music.start(), 0);
       const len = this.ctx.sampleRate * 0.5;
@@ -98,7 +107,7 @@ const Sfx = {
     } catch (e) { this.ctx = null; }
   },
   sfxOn() { return store.get('sfx', '1') === '1'; },
-  setSfx(on) { store.set('sfx', on ? '1' : '0'); if (this.master) this.master.gain.value = on ? 0.6 : 0; },
+  setSfx(on) { store.set('sfx', on ? '1' : '0'); if (this.master) this.master.gain.value = on ? 0.45 : 0; },
   // A death cry. Several detuned voices with jitter and breath go through
   // vowel formants that slide AH -> OH -> UGH. Three kinds: long scream,
   // short choke, and a shout whose pitch cracks at the top.
@@ -150,7 +159,7 @@ const Sfx = {
     env.gain.exponentialRampToValueAtTime(vol * 0.25, t + len * 0.85);
     env.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.08);
     const sh = c.createWaveShaper(); sh.curve = this.grit.curve;
-    const pre = c.createGain(); pre.gain.value = 0.7;
+    const pre = c.createGain(); pre.gain.value = 0.55;
     mix.connect(pre); pre.connect(sh); sh.connect(env); env.connect(out);
     const end = t + len + 0.12;
     for (const o of oscs) { o.start(t); o.stop(end); }
@@ -198,26 +207,26 @@ const Sfx = {
     if (!this.ctx || vol <= 0.03) return;
     try {
       switch (name) {
-        case 'shot': this.noise(0.13, 'highpass', 900, 0.7, 0.45 * vol); this.tone(0.08, 'square', 190, 50, 0.16 * vol); break;
-        case 'shotgun': this.noise(0.24, 'lowpass', 1600, 0.6, 0.7 * vol); this.tone(0.14, 'square', 120, 40, 0.22 * vol); break;
-        case 'sniper': this.noise(0.3, 'bandpass', 1100, 0.8, 0.6 * vol); this.tone(0.2, 'sawtooth', 300, 40, 0.2 * vol); break;
+        case 'shot': this.noise(0.1, 'lowpass', 2400, 0.5, 0.32 * vol); this.noise(0.04, 'bandpass', 1300, 0.8, 0.14 * vol); this.tone(0.09, 'sine', 160, 55, 0.24 * vol); break;
+        case 'shotgun': this.noise(0.22, 'lowpass', 1100, 0.5, 0.45 * vol); this.tone(0.16, 'sine', 100, 38, 0.32 * vol); break;
+        case 'sniper': this.noise(0.26, 'lowpass', 1800, 0.6, 0.38 * vol); this.tone(0.24, 'triangle', 220, 40, 0.2 * vol); break;
         case 'multi': {
           const n = Math.max(2, vol | 0);
           for (let i = 0; i < Math.min(n + 1, 7); i++) this.tone(0.16, 'triangle', 440 * Math.pow(1.26, i) * (1 + n * 0.04), 440 * Math.pow(1.26, i) * 1.02, 0.18, i * 0.06);
-          this.tone(0.5, 'sawtooth', 90, 45, 0.25, 0); this.noise(0.4, 'bandpass', 500 + n * 300, 0.7, 0.35);
+          this.tone(0.5, 'triangle', 90, 45, 0.25, 0); this.noise(0.4, 'bandpass', 500 + n * 300, 0.7, 0.22);
           break;
         }
         case 'boost': this.noise(0.28, 'bandpass', 2400, 0.9, 0.25 * vol); this.tone(0.22, 'sine', 300, 900, 0.12 * vol); break;
-        case 'clang': this.tone(0.25, 'square', 1250, 900, 0.14 * vol); this.tone(0.3, 'triangle', 2600, 2300, 0.1 * vol, 0.01); this.noise(0.12, 'highpass', 3000, 0.8, 0.35 * vol); break;
+        case 'clang': this.tone(0.25, 'triangle', 1250, 900, 0.14 * vol); this.tone(0.3, 'sine', 2600, 2300, 0.07 * vol, 0.01); this.noise(0.1, 'bandpass', 2600, 0.8, 0.15 * vol); break;
         case 'heal': [660, 880, 1100].forEach((f, i) => this.tone(0.2, 'sine', f, f * 1.02, 0.18 * vol, i * 0.07)); this.noise(0.3, 'bandpass', 900, 0.6, 0.2 * vol); break;
         case 'step': this.noise(0.05, 'lowpass', 520, 1.4, 0.16 * vol); this.tone(0.04, 'sine', 120, 70, 0.06 * vol); break;
         case 'stalk': // the hidden assassin's step: heavy heel, gritty scrape
           this.tone(0.11, 'sine', 95, 45, 0.55 * vol); this.noise(0.08, 'bandpass', 1150, 1.3, 0.5 * vol); this.noise(0.16, 'lowpass', 320, 1, 0.4 * vol);
-          this.noise(0.09, 'highpass', 2600, 0.8, 0.12 * vol, 0.05); break;
+          this.noise(0.09, 'bandpass', 2200, 0.8, 0.07 * vol, 0.05); break;
         case 'heart': this.tone(0.12, 'sine', 62, 42, 0.5 * vol); this.tone(0.12, 'sine', 58, 40, 0.38 * vol, 0.2); break;
-        case 'stab': this.noise(0.16, 'bandpass', 2600, 1.4, 0.55 * vol); this.tone(0.16, 'sine', 150, 40, 0.7 * vol); break;
+        case 'stab': this.noise(0.16, 'bandpass', 2200, 1.4, 0.35 * vol); this.tone(0.16, 'sine', 150, 40, 0.7 * vol); break;
         case 'hit': this.tone(0.14, 'sine', 130, 45, 0.6 * vol); this.noise(0.08, 'lowpass', 700, 1, 0.3 * vol); break;
-        case 'alert': this.tone(0.07, 'square', 880, 880, 0.1 * vol); this.tone(0.1, 'square', 1320, 1320, 0.1 * vol, 0.08); break;
+        case 'alert': this.tone(0.07, 'triangle', 880, 880, 0.12 * vol); this.tone(0.1, 'triangle', 1320, 1320, 0.1 * vol, 0.08); break;
         case 'ping': this.tone(0.22, 'sine', 1250, 1250, 0.22 * vol); this.tone(0.22, 'sine', 1660, 1660, 0.12 * vol, 0.12); break;
         case 'tick': this.tone(0.07, 'triangle', 660, 660, 0.22 * vol); break;
         case 'go': this.tone(0.32, 'triangle', 700, 1500, 0.24 * vol); break;
@@ -235,12 +244,12 @@ const Sfx = {
 const Music = {
   started: false, level: 0, step: 0, nextT: 0, timer: 0,
   on() { return store.get('music', '1') === '1'; },
-  set(on) { store.set('music', on ? '1' : '0'); if (this.bus) this.bus.gain.setTargetAtTime(on ? 0.55 : 0, Sfx.ctx.currentTime, 0.2); },
+  set(on) { store.set('music', on ? '1' : '0'); if (this.bus) this.bus.gain.setTargetAtTime(on ? 0.42 : 0, Sfx.ctx.currentTime, 0.2); },
   start() {
     const c = Sfx.ctx;
     if (!c || this.started) return;
     this.started = true;
-    this.bus = c.createGain(); this.bus.gain.value = this.on() ? 0.55 : 0; this.bus.connect(Sfx.out);
+    this.bus = c.createGain(); this.bus.gain.value = this.on() ? 0.42 : 0; this.bus.connect(Sfx.out);
     const verb = c.createGain(); verb.gain.value = 0.35; this.bus.connect(verb); verb.connect(Sfx.verbIn);
     // echo for plucks
     this.echo = c.createDelay(1); this.echo.delayTime.value = 0.375;
@@ -933,6 +942,16 @@ function setupMatch({ mapKey, seed, roles, bots, myId, level = 5, botWeapons = n
   const r = mulberry(seed);
   const gs = shuffle(grid.spawnG.slice(), r);
   const as = grid.spawnA[(r() * grid.spawnA.length) | 0];
+  // more guards than the map's spawn points: add open floor spots far from the assassin
+  const need = roles.filter((p) => p.role === 'g').length + bots;
+  if (need > gs.length) {
+    const open = shuffle(grid.floor.slice(), r).map(([i, j]) => grid.center(i, j)).filter(([x, z]) =>
+      grid.spawnA.every(([ax, az]) => Math.hypot(ax - x, az - z) > 9) && grid.circleFree(x, z, 0.6));
+    for (const p of open) {
+      if (gs.length >= need) break;
+      if (gs.every(([gx, gz]) => Math.hypot(gx - p[0], gz - p[1]) > 2.5)) gs.push(p);
+    }
+  }
   const face = (x, z) => Math.atan2(-z, -x) + rnd(-0.8, 0.8);
   let gi = 0, ci = 0;
   for (const p of roles) {
@@ -983,7 +1002,7 @@ const INTRO = {
 function startSolo(level) {
   S.mode = 'solo'; S.soloRole = 'a'; S.sim = true; S.level = level; S.matchId = 'solo' + rid(4);
   const mapKey = levelMap(level);
-  const bots = Math.min(3 + level, 11, new Grid(mapDef(mapKey)).spawnG.length);
+  const bots = Math.min(3 + level, 14);
   setupMatch({ mapKey, seed: (Math.random() * 1e9) | 0, roles: [{ id: 'me', role: 'a', name: myName(), ctrl: 'local' }], bots, myId: 'me', level });
   beginCountdown(2.2);
   levelBanner(`Level ${level}`, mapName(mapKey));
@@ -993,7 +1012,7 @@ function startSoloGuard(level) {
   S.mode = 'solo'; S.soloRole = 'g'; S.sim = true; S.level = level; S.matchId = 'solog' + rid(4);
   const mapKey = levelMap(((level - 1) % 6) + 1 + Math.floor((level - 1) / 6) * 6);
   const diff = applyDiff(dSel(), level);
-  const mates = clamp(2 + Math.floor(level / 2), 2, 6);
+  const mates = clamp(2 + Math.floor(level / 2), 2, 9);
   setupMatch({
     mapKey, seed: (Math.random() * 1e9) | 0, myId: 'me', bots: mates, level: 5,
     roles: [{ id: 'me', role: 'g', name: myName(), ctrl: 'local', weapon: wSel() }, { id: 'ai', role: 'a', name: 'Shadow (AI)', ai: true }],
@@ -1861,7 +1880,7 @@ function musicTick(dt) {
   Music.near = lerp(Music.near || 0, near, damp(3, dt));
   const t = Sfx.ctx.currentTime;
   Music.dread.gain.setTargetAtTime(Music.on() || Sfx.sfxOn() ? Music.near * 0.55 : 0, t, 0.1);
-  Music.bus.gain.setTargetAtTime(Music.on() ? 0.55 * (1 - Music.near * 0.7) : 0, t, 0.15);
+  Music.bus.gain.setTargetAtTime(Music.on() ? 0.42 * (1 - Music.near * 0.7) : 0, t, 0.15);
   if (me && me.kind === 'a' && me.alive && S.phase === 'play' && me.hp < 35) {
     heartT -= dt;
     if (heartT <= 0) { heartT = me.hp < 20 ? 0.55 : 0.8; Sfx.play('heart', 0.9); }
@@ -1927,7 +1946,7 @@ function updateCamera(dt) {
 
 // ================================================================ HUD
 function showHud(on) { $('hud').hidden = !on; }
-function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news']) $(s).hidden = s !== id; }
+function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends']) $(s).hidden = s !== id; }
 // The Claude app's viewer takes vertical swipes for itself, so menus scroll
 // themselves: touch-action is off and a drag moves scrollTop, with momentum.
 function dragScroll(el) {
@@ -1960,7 +1979,7 @@ function dragScroll(el) {
   // a drag is not a tap on whatever it started over
   el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
-for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news']) dragScroll($(id));
+for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends']) dragScroll($(id));
 let helpFrom = 'menu';
 $('helpBtn').onclick = () => { helpFrom = 'menu'; showScreen('help'); $('help').scrollTop = 0; };
 $('helpClose').onclick = $('helpClose2').onclick = () => showScreen(helpFrom);
@@ -1981,6 +2000,12 @@ $('supBtn').onclick = () => {
 $('supClose').onclick = () => showScreen('menu');
 // ---- What's new: add an entry at the top for every update; it pops up once for returning players ----
 const CHANGELOG = [
+  { v: '1.4', date: '20 Dec 2026', items: [
+    'More guards: rooms allow up to 11 AI guards, Quick Play fills up to 10, and higher solo levels bring up to 14.',
+    'Friends: tap Add friend after an online match, see when friends are online, and invite or join them.',
+    'Cleaner sound: softer gunshots and screams, no more harsh crackle on phone speakers.',
+    'Terms and conditions, a one-time agreement before playing online, and a filter for rude names and chat.',
+  ] },
   { v: '1.3', date: '20 Dec 2026', items: [
     'New app icon.',
     'Feedback button: send ideas and bug reports straight to the creator.',
@@ -2142,8 +2167,118 @@ function showResult() {
     $('resAlt').onclick = leaveRoom;
   }
   showHud(false);
+  renderResultFriends();
   showScreen('result');
 }
+
+
+// ================================================================ friends
+// Each browser keeps a random player id. Friends are saved on this device.
+// In the lobby every player shares { fu: id, fn: name, fr: room code, fq: quick }
+// so friends can see each other online and join; invites only come from friends.
+const MY_UID = (() => {
+  let u = null; try { u = localStorage.getItem('blindside:uid'); } catch {}
+  if (!u || !/^[a-z0-9]{10}$/.test(u)) { u = rid(10).toLowerCase().replace(/[^a-z0-9]/g, '0').padEnd(10, '0').slice(0, 10); try { localStorage.setItem('blindside:uid', u); } catch {} }
+  return u;
+})();
+const validUid = (u) => typeof u === 'string' && /^[a-z0-9]{10}$/.test(u);
+function loadFriends() { try { const a = JSON.parse(localStorage.getItem('blindside:friends') || '[]'); return Array.isArray(a) ? a.filter((f) => f && validUid(f.u)).slice(0, 50) : []; } catch { return []; } }
+function saveFriends(a) { try { localStorage.setItem('blindside:friends', JSON.stringify(a.slice(0, 50))); } catch {} }
+const isFriend = (u) => loadFriends().some((f) => f.u === u);
+function addFriend(u, n) { if (!validUid(u) || u === MY_UID || isFriend(u)) return; const a = loadFriends(); a.unshift({ u, n: sanitizeName(n) }); saveFriends(a); }
+function removeFriend(u) { saveFriends(loadFriends().filter((f) => f.u !== u)); }
+let invOut = null; // { to, rm, q, t }
+let lastAd = '';
+function friendAd() {
+  if (!R.api) return;
+  const ad = { fu: MY_UID, fn: myName(), fr: R.code || null, fq: R.code && R.quick ? 1 : null,
+    inv: invOut && Date.now() - invOut.t < 120000 && invOut.rm === R.code ? invOut : null };
+  const k = JSON.stringify(ad); if (k === lastAd) return; lastAd = k;
+  try { R.api.presence(ad); } catch {}
+}
+function lobbyByUid() {
+  const m = new Map();
+  try { for (const p of R.api ? R.api.peers() : []) { const pr = p.presence; if (pr && validUid(pr.fu)) m.set(pr.fu, pr); } } catch {}
+  return m;
+}
+function joinFriendRoom(code, quick) {
+  if (!/^[A-Z0-9]{4}$/.test(String(code))) return;
+  if (S.mode === 'mp' && S.phase !== 'over') return;
+  $('invBar').hidden = true;
+  if (R.room) { if (R.code === code) { showScreen('room'); return; } leaveRoom(); }
+  enterRoom(code, quick === 1);
+}
+async function inviteFriend(u) {
+  if (!R.api) return;
+  if (!R.room) await enterRoom(newCode());
+  if (!R.room) return;
+  invOut = { to: u, rm: R.code, q: R.quick ? 1 : 0, t: Date.now() };
+  friendAd();
+  renderFriends();
+}
+function frRow(name, status, on, buttons) {
+  const row = document.createElement('div'); row.className = 'fr';
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+  if (status) { const st = document.createElement('span'); st.className = 'st' + (on ? ' on' : ''); st.textContent = status; nm.appendChild(st); }
+  row.appendChild(nm);
+  for (const [label, cls, fn] of buttons) { const b = document.createElement('button'); b.textContent = label; b.className = cls; b.onclick = fn; row.appendChild(b); }
+  return row;
+}
+function renderFriends() {
+  const box = $('frList'); box.textContent = '';
+  const fr = loadFriends(), live = lobbyByUid();
+  $('frEmpty').hidden = fr.length > 0;
+  fr.sort((a, b) => (live.has(b.u) ? 1 : 0) - (live.has(a.u) ? 1 : 0));
+  for (const f of fr) {
+    const p = live.get(f.u);
+    if (p && p.fn && sanitizeName(p.fn) !== f.n) { f.n = sanitizeName(p.fn); saveFriends(fr); }
+    const inRoom = p && /^[A-Z0-9]{4}$/.test(String(p.fr));
+    const status = !p ? 'Offline' : inRoom ? (p.fr === R.code ? 'In your room' : 'In a room') : 'Online';
+    const btns = [];
+    if (inRoom && p.fr !== R.code) btns.push(['Join', 'primary', () => joinFriendRoom(p.fr, p.fq)]);
+    if (p && (!inRoom || p.fr !== R.code)) {
+      const sent = invOut && invOut.to === f.u && Date.now() - invOut.t < 120000 && invOut.rm === R.code;
+      btns.push([sent ? 'Invited' : 'Invite', 'blue', () => inviteFriend(f.u)]);
+    }
+    btns.push(['Remove', 'ghost', () => { removeFriend(f.u); renderFriends(); }]);
+    box.appendChild(frRow(f.n, status, !!p, btns));
+  }
+}
+let frFrom = 'menu';
+function openFriends(from) { frFrom = from; renderFriends(); showScreen('friends'); $('friends').scrollTop = 0; }
+$('frBtn').onclick = () => openFriends('menu');
+$('roomInvBtn').onclick = () => openFriends('room');
+$('frClose').onclick = () => { if (frFrom === 'room' && R.room) showScreen('room'); else toMenu(); };
+function renderResultFriends() {
+  const box = $('resFrList'); box.textContent = '';
+  let others = [];
+  if (S.mode === 'mp' && R.room) { try { others = R.room.peers().filter((p) => p.presence && validUid(p.presence.u) && p.presence.u !== MY_UID); } catch {} }
+  $('resFr').hidden = !others.length;
+  for (const p of others.slice(0, 12)) {
+    const u = p.presence.u, n = sanitizeName(p.presence.n);
+    const btns = isFriend(u) ? [['Friends ✓', 'ghost', () => {}]] : [['Add friend', 'primary', () => { addFriend(u, n); renderResultFriends(); }]];
+    box.appendChild(frRow(n, '', false, btns));
+  }
+}
+const seenInv = new Set();
+function checkInvites() {
+  if (!R.api || !$('invBar').hidden) return;
+  for (const [u, pr] of lobbyByUid()) {
+    const iv = pr.inv;
+    if (!iv || iv.to !== MY_UID || !isFriend(u) || !/^[A-Z0-9]{4}$/.test(String(iv.rm)) || iv.rm === R.code) continue;
+    const key = u + iv.rm + iv.t; if (seenInv.has(key)) continue;
+    if (S.mode === 'mp' && S.phase !== 'over') return; // wait until the match ends
+    seenInv.add(key);
+    $('invTxt').textContent = `${sanitizeName(pr.fn)} invited you to play`;
+    $('invJoin').onclick = () => joinFriendRoom(iv.rm, iv.q);
+    $('invNo').onclick = () => { $('invBar').hidden = true; };
+    $('invBar').hidden = false;
+    clearTimeout(checkInvites.t); checkInvites.t = setTimeout(() => { $('invBar').hidden = true; }, 30000);
+    Sfx.play('ping', 0.6);
+    return;
+  }
+}
+setInterval(() => { checkInvites(); friendAd(); if (!$('friends').hidden) renderFriends(); }, 3000);
 
 function toMenu() { startAttract(); showScreen('menu'); refreshMenu(); renderRoomList(); }
 
@@ -2269,7 +2404,7 @@ function doPing(x, z, kind) {
 function sendChat(text, pingKind) {
   const me = S.me;
   if (!(S.mode === 'mp' && me && me.alive && me.kind === 'g')) return;
-  text = String(text).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 60);
+  text = cleanText(String(text).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim().slice(0, 60));
   if (!text) return;
   S.lastChat = [++S.seq.chat, text];
   feed('You: ' + text);
@@ -2349,20 +2484,35 @@ function refreshMenu() {
 
 // ================================================================ multiplayer
 const MAP_OPTS = [...MAPS.map((m) => m.name), 'Random'];
-const R = { api: null, room: null, code: null, joinT: 0, myPeer: null, settings: { map: 0, bots: 2, dur: 180, randA: false, diff: 1 }, role: 'g', dirty: true, lastRender: 0, lobbyAd: '', unsub: null };
+const R = { api: null, room: null, code: null, joinT: 0, myPeer: null, settings: { map: 0, bots: 6, dur: 180, randA: false, diff: 1 }, role: 'g', dirty: true, lastRender: 0, lobbyAd: '', unsub: null };
 
 function myName() {
-  const v = ($('nameIn').value || '').trim().slice(0, 14);
+  const v = cleanText(($('nameIn').value || '').trim().slice(0, 14));
   return v || 'Player';
 }
-function sanitizeName(n) { return String(n || 'Player').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').slice(0, 14) || 'Player'; }
+// rude words are masked in names and chat (English, Malay, Chinese); also catches s p a c e d or l33t spellings
+const BAD = ['fuck','fck','shit','bitch','cunt','pussy','nigger','nigga','faggot','porn','whore','slut','bastard','asshole','retard','babi','pukimak','puki','lancau','pantat','kimak','sial','bangsat','keparat','kontol','\u64cd\u4f60','\u5e72\u4f60','\u50bb\u903c','\u50bb\u6bd4','\u5988\u7684','\u4ed6\u5988','\u9e21\u5df4','\u8d31','\u72d7\u5c4e','\u5c4c'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' };
+function cleanText(t) {
+  const flat = String(t).toLowerCase().replace(/[01345 7@$!]/g, (c) => LEET[c] ?? c);
+  const squash = flat.replace(/[^a-z\u4e00-\u9fff]/g, '');
+  if (BAD.some((w) => squash.includes(w))) {
+    let out = String(t);
+    for (const w of BAD) out = out.replace(new RegExp(w.split('').map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^a-z\u4e00-\u9fff]*'), 'gi'), (m) => '*'.repeat(Math.min(m.length, 6)));
+    if (BAD.some((w) => out.toLowerCase().replace(/[01345 7@$!]/g, (c) => LEET[c] ?? c).replace(/[^a-z\u4e00-\u9fff]/g, '').includes(w))) return '***';
+    return out;
+  }
+  return t;
+}
+function sanitizeName(n) { return cleanText(String(n || 'Player').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').slice(0, 14)) || 'Player'; }
 
 async function bootNet() {
   R.api = await getRoomApi();
   if (!R.api) { $('netState').textContent = 'Multiplayer is not available here. Solo still works.'; return; }
   $('createBtn').disabled = false; $('joinBtn').disabled = false; $('qpBtn').disabled = false;
   $('netState').textContent = 'Online. Create a room and share the code, or join one below.';
-  R.api.onPeers(() => { if (!$('menu').hidden) renderRoomList(); });
+  R.api.onPeers(() => { if (!$('menu').hidden) renderRoomList(); checkInvites(); if (!$('friends').hidden) renderFriends(); });
+  friendAd();
   if (typeof R.api.onConnection === 'function') {
     let first = true;
     R.api.onConnection((up) => {
@@ -2415,7 +2565,7 @@ function findQuick(pref) {
   let rooms = [];
   try { rooms = R.api.peers().filter((p) => !p.sameTab && p.presence && p.presence.qp === 1 && p.presence.rs === 'open' && /^[A-Z0-9]{4}$/.test(p.presence.rm)); } catch (e) {}
   const ok = rooms.filter((p) => {
-    const pr = p.presence, cap = clamp(+pr.qc || 6, 1, 8), n = clamp(+pr.rc || 1, 1, 12);
+    const pr = p.presence, cap = clamp(+pr.qc || 6, 1, 12), n = clamp(+pr.rc || 1, 1, 12);
     if (n >= cap + 1) return false;
     if (pref === 'a' && pr.qa) return false;
     if (pref === 'g' && (+pr.qg || 0) >= cap) return false;
@@ -2447,8 +2597,19 @@ function qpTick() {
   if (left <= 0 || full) startRoomMatch();
 }
 
+
+// ---- Terms: players agree once before their first online match ----
+const TERMS_URL = 'https://blindsidegame.github.io/terms.html';
+const agreedTerms = () => { try { return localStorage.getItem('blindside:terms') === '1'; } catch { return true; } };
+function askTerms(then) {
+  $('tosBox').hidden = false;
+  $('tosOk').onclick = () => { try { localStorage.setItem('blindside:terms', '1'); } catch {} $('tosBox').hidden = true; then(); };
+  $('tosNo').onclick = () => { $('tosBox').hidden = true; };
+}
+
 async function enterRoom(code, quick = false) {
   if (!R.api) return;
+  if (!agreedTerms()) { askTerms(() => enterRoom(code, quick)); return; }
   code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
   if (code.length !== 4) { $('netState').textContent = 'Room codes have 4 letters or numbers.'; return; }
   Sfx.init();
@@ -2461,7 +2622,8 @@ async function enterRoom(code, quick = false) {
   R.quick = !!quick;
   R.role = quick ? store.get('qpRole', 'x') : 'g';
   if (quick) { R.qpStart = Date.now(); R.qpSec = -1; R.qpMap = [0, 1, 2][(Math.random() * 3) | 0]; }
-  R.room.presence({ n: myName(), r: R.role, j: R.joinT, w: wSel(), qp: quick ? 1 : null });
+  R.room.presence({ n: myName(), r: R.role, j: R.joinT, w: wSel(), qp: quick ? 1 : null, u: MY_UID });
+  friendAd();
   R.unsub = R.room.onPeers(() => { R.dirty = true; });
   $('roomCode').textContent = code;
   $('netState').textContent = 'Online.';
@@ -2517,7 +2679,7 @@ function renderRoom() {
   $('mapName').textContent = MAP_OPTS[clamp(hs.map | 0, 0, MAP_OPTS.length - 1)];
   $('dfN').textContent = DIFFS[clamp(hs.diff ?? 1, 0, 3)].name;
   $('wpRoomWrap').hidden = R.role !== 'g';
-  $('botN').textContent = clamp(hs.bots | 0, 0, 6);
+  $('botN').textContent = clamp(hs.bots | 0, 0, MAX_BOTS);
   $('durN').textContent = fmtTime(clamp(hs.dur | 0, 60, 600));
   $('shuffleBtn').textContent = hs.randA ? 'Assassin: random player' : 'Assassin: players pick (AI if none)';
   for (const id of ['mapPrev', 'mapNext', 'botDn', 'botUp', 'durDn', 'durUp', 'shuffleBtn', 'dfDn', 'dfUp']) $(id).disabled = !isHost;
@@ -2555,7 +2717,7 @@ function hostSettings(change) {
   change(R.settings);
   R.settings.map = (R.settings.map + MAP_OPTS.length) % MAP_OPTS.length;
   R.settings.diff = clamp(R.settings.diff, 0, 3);
-  R.settings.bots = clamp(R.settings.bots, 0, 6);
+  R.settings.bots = clamp(R.settings.bots, 0, MAX_BOTS);
   R.settings.dur = clamp(R.settings.dur, 60, 600);
   R.room.presence({ hs: { ...R.settings } });
   R.dirty = true;
@@ -2597,7 +2759,7 @@ function buildMatchDef(list, hs, quick) {
   const aiA = aIdx < 0;
   if (aiA) roles.push(['ai', 'a', 'Shadow (AI)', '', 1]);
   const humanGuards = prefs.length;
-  const want = quick ? (aiA ? Math.min(cap, 5) : cap) : clamp(hs.bots | 0, 0, 6) + humanGuards;
+  const want = quick ? (aiA ? Math.min(cap, 8) : Math.min(cap, 10)) : clamp(hs.bots | 0, 0, MAX_BOTS) + humanGuards;
   const bots = Math.max(0, Math.min(cap, want) - humanGuards);
   const seed = (Math.random() * 1e9) | 0;
   const bw = balancedBots(bots, used, mulberry(seed ^ 0x9e3779b9));
@@ -2618,6 +2780,7 @@ function leaveRoom() {
   if (R.api && R.lobbyAd) { R.lobbyAd = ''; R.api.presence({ rm: null, rn: null, rc: null, rs: null, qp: null, qa: null, qg: null, qc: null }); }
   R.quick = false;
   R.code = null;
+  friendAd();
   toMenu();
 }
 function backToRoom() {
@@ -2637,7 +2800,7 @@ function startFromDef(m, host) {
   S.soloRole = null;
   const diff = applyDiff(m.diff ?? 1, 1);
   const botWeapons = Array.isArray(m.bw) ? m.bw.slice(0, 8).map((w) => (WEAPONS[w] ? w : 'rifle')) : null;
-  setupMatch({ mapKey, seed: m.seed | 0, roles, bots: clamp(m.bots | 0, 0, 7), myId: R.myPeer, botWeapons });
+  setupMatch({ mapKey, seed: m.seed | 0, roles, bots: clamp(m.bots | 0, 0, 14), myId: R.myPeer, botWeapons });
   if (S.assassin && S.assassin.isBot) S.assassin.hp = S.assassin.maxHp = diff.hp;
   S.dur = clamp(m.dur | 0, 60, 600); S.timeLeft = S.dur;
   beginCountdown(3);
@@ -2748,7 +2911,7 @@ function ingestPlayer(p, g) {
     }
     if (Array.isArray(g.ch) && g.ch[0] > act.lastChat) {
       act.lastChat = g.ch[0];
-      feed(`${act.name}: ${String(g.ch[1]).slice(0, 60)}`);
+      feed(`${act.name}: ${cleanText(String(g.ch[1]).slice(0, 60))}`);
     }
   } else if (act.kind === 'g') {
     if (Array.isArray(g.pg)) act.lastPing = Math.max(act.lastPing, g.pg[0] | 0);
@@ -2830,7 +2993,7 @@ function roomTick() {
 }
 
 // ================================================================ menu wiring
-function saveName() { try { localStorage.setItem('blindside:name', myName()); } catch (e) {} if (R.room) R.room.presence({ n: myName() }); }
+function saveName() { try { localStorage.setItem('blindside:name', myName()); } catch (e) {} if (R.room) R.room.presence({ n: myName() }); friendAd(); }
 try { $('nameIn').value = localStorage.getItem('blindside:name') || ''; } catch (e) {}
 if (!$('nameIn').value) $('nameIn').value = 'Player' + ((Math.random() * 90 + 10) | 0);
 $('nameIn').addEventListener('change', saveName);
@@ -2865,7 +3028,7 @@ function frame() {
 renderer.setAnimationLoop(frame);
 
 // test hook (local only)
-if (location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__game = { Sfx, Music, S, R, startSolo, startSoloGuard, enterRoom, frame, setPath, THREE, camera, screenToWorld, grid: () => grid };
+if (location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__game = { Sfx, Music, S, R, startSolo, startSoloGuard, enterRoom, frame, setPath, THREE, camera, screenToWorld, grid: () => grid, endMatch, MY_UID, leaveRoom, cleanText };
 
 // ================================================================ install as an app (website build only)
 let installEvt = null;

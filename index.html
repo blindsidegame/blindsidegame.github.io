@@ -112,7 +112,8 @@ details li{margin:3px 0}
       <div id="netState">Connecting to multiplayer…</div>
     </div>
     <div class="row extra"><button id="fbBtn" class="ghost">💬 Feedback</button><button id="supBtn" class="ghost">❤ Support creator</button></div>
-    <div class="row extra"><button id="newsBtn" class="ghost">📢 What's new <span id="newsVer" class="tagme"></span></button></div>
+    <p class="desc" style="text-align:center;margin:2px 0 0"><a href="https://blindsidegame.github.io/terms.html" target="_blank" rel="noopener" style="color:#94a0c2">Terms</a> · <a href="https://blindsidegame.github.io/privacy.html" target="_blank" rel="noopener" style="color:#94a0c2">Privacy</a></p>
+    <div class="row extra"><button id="frBtn" class="ghost">👥 Friends</button><button id="newsBtn" class="ghost">📢 What's new <span id="newsVer" class="tagme"></span></button></div>
   </div>
 </section>
 
@@ -133,6 +134,38 @@ details li{margin:3px 0}
 .nv ul{margin:0;padding-left:18px;color:#d6dcf2;font-size:15px}
 .nv li{margin:5px 0}
 .nv.old{opacity:.7}
+</style>
+
+<section id="friends" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Friends</h2><button id="frClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="card">
+      <div id="frList" class="frlist"></div>
+      <p id="frEmpty" class="desc" hidden>No friends yet. After an online match, tap <b>Add friend</b> next to a player.</p>
+      <p class="desc" style="margin-top:8px">Only friends can invite you, so strangers can't spam you.</p>
+    </div>
+  </div>
+</section>
+<div id="tosBox" hidden><div class="card" style="max-width:380px">
+  <h3 style="margin:0 0 6px">Before you play online</h3>
+  <p class="desc" style="margin:0 0 6px">Play fair and be respectful: no cheating, no rude names or chat, no spam, and don't share personal info.</p>
+  <p class="desc" style="margin:0 0 10px">By continuing you agree to the <a href="https://blindsidegame.github.io/terms.html" target="_blank" rel="noopener" style="color:var(--amber)">Terms</a> and <a href="https://blindsidegame.github.io/privacy.html" target="_blank" rel="noopener" style="color:var(--amber)">Privacy policy</a>.</p>
+  <div class="row"><button id="tosNo" class="ghost">Not now</button><button id="tosOk" class="primary">I agree</button></div>
+</div></div>
+<style>#tosBox{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,5,12,.75)}#tosBox[hidden]{display:none}</style>
+<div id="invBar" hidden><span id="invTxt"></span><button id="invJoin" class="primary">Join</button><button id="invNo" class="ghost">✕</button></div>
+<style>
+#friends{background:rgba(7,11,22,.95)}
+.frlist{display:flex;flex-direction:column;gap:6px}
+.fr{display:flex;align-items:center;gap:8px;background:#121a33;border-radius:12px;padding:8px 10px}
+.fr .nm{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr .st{display:block;font-size:12px;font-weight:400;color:var(--mute)}
+.fr .st.on{color:#5fd38d}
+.fr button{flex:0 0 auto;min-height:34px;padding:0 12px;font-size:13px}
+#invBar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:8px;background:#121a33;border:1px solid var(--amber);border-radius:16px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.5);max-width:92vw}
+#invBar[hidden]{display:none}
+#invTxt{font-size:14px}
+#invBar button{flex:0 0 auto;min-height:36px;padding:0 14px}
 </style>
 <section id="feedback" class="screen" hidden>
   <div class="wrap" style="margin:auto 0">
@@ -184,7 +217,7 @@ details li{margin:3px 0}
       </ul>
     </div>
     <button id="helpClose2" class="primary">Got it</button>
-    <p class="desc" style="text-align:center"><a href="./privacy.html" style="color:#94a0c2">Privacy</a></p>
+    <p class="desc" style="text-align:center"><a href="./terms.html" style="color:#94a0c2">Terms</a> · <a href="./privacy.html" style="color:#94a0c2">Privacy</a></p>
   </div>
 </section>
 <style>
@@ -233,6 +266,7 @@ details li{margin:3px 0}
     </div>
     <button id="startBtn" class="primary">Start match</button>
     <p id="roomMsg"></p>
+    <button id="roomInvBtn" class="ghost">👥 Invite friends</button>
     <button id="leaveBtn" class="ghost">Leave room</button>
   </div>
 </section>
@@ -329,6 +363,7 @@ details li{margin:3px 0}
     <h2 id="resTitle" class="title">YOU WIN</h2>
     <p id="resWhy"></p>
     <div class="card stats"><div><b id="stK">0</b><span>Kills</span></div><div><b id="stT">0:00</b><span>Time</span></div></div>
+    <div id="resFr" class="card" hidden><p class="lbl" style="margin:0">Players in this match</p><div id="resFrList" class="frlist"></div></div>
     <button id="resMain" class="primary">Next level</button>
     <button id="resAlt" class="ghost">Menu</button>
   </div>
