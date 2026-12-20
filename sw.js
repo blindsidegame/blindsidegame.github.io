@@ -1,6 +1,6 @@
 // Network first, so every update you upload reaches players straight away;
 // the cache is only a fallback for flaky connections.
-const CACHE = 'blindside-20261220-1932';
+const CACHE = 'blindside-20261220-1933';
 const CORE = ['./', './index.html', './main.js', './map.js', './net.js', './lib/three.module.js', './lib/mqtt.min.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

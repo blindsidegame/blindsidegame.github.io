@@ -112,10 +112,28 @@ details li{margin:3px 0}
       <div id="netState">Connecting to multiplayer…</div>
     </div>
     <div class="row extra"><button id="fbBtn" class="ghost">💬 Feedback</button><button id="supBtn" class="ghost">❤ Support creator</button></div>
+    <div class="row extra"><button id="newsBtn" class="ghost">📢 What's new <span id="newsVer" class="tagme"></span></button></div>
   </div>
 </section>
 
 
+
+<section id="news" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">What's new</h2><button id="newsClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div id="newsList"></div>
+    <button id="newsOk" class="primary">Let's play</button>
+  </div>
+</section>
+<style>
+#news{background:rgba(7,11,22,.95)}
+.nv{margin-bottom:12px}
+.nv h3{margin:0 0 2px;font-size:18px;color:var(--amber)}
+.nv .dt{font-size:12px;color:var(--mute);margin-bottom:6px}
+.nv ul{margin:0;padding-left:18px;color:#d6dcf2;font-size:15px}
+.nv li{margin:5px 0}
+.nv.old{opacity:.7}
+</style>
 <section id="feedback" class="screen" hidden>
   <div class="wrap" style="margin:auto 0">
     <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Feedback</h2><button id="fbClose" class="ghost" style="flex:0 0 auto">Close</button></div>

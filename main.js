@@ -1927,7 +1927,7 @@ function updateCamera(dt) {
 
 // ================================================================ HUD
 function showHud(on) { $('hud').hidden = !on; }
-function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support']) $(s).hidden = s !== id; }
+function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news']) $(s).hidden = s !== id; }
 // The Claude app's viewer takes vertical swipes for itself, so menus scroll
 // themselves: touch-action is off and a drag moves scrollTop, with momentum.
 function dragScroll(el) {
@@ -1960,7 +1960,7 @@ function dragScroll(el) {
   // a drag is not a tap on whatever it started over
   el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
-for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support']) dragScroll($(id));
+for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news']) dragScroll($(id));
 let helpFrom = 'menu';
 $('helpBtn').onclick = () => { helpFrom = 'menu'; showScreen('help'); $('help').scrollTop = 0; };
 $('helpClose').onclick = $('helpClose2').onclick = () => showScreen(helpFrom);
@@ -1979,6 +1979,47 @@ $('supBtn').onclick = () => {
   showScreen('support'); $('support').scrollTop = 0;
 };
 $('supClose').onclick = () => showScreen('menu');
+// ---- What's new: add an entry at the top for every update; it pops up once for returning players ----
+const CHANGELOG = [
+  { v: '1.3', date: '20 Dec 2026', items: [
+    'New app icon.',
+    'Feedback button: send ideas and bug reports straight to the creator.',
+    'Support creator button: tip with Touch \u2019n Go or any Malaysian banking app.',
+    'Online matches keep going when the host leaves: another player takes over.',
+    'Lost connection? The game reconnects by itself.',
+    'This What\u2019s new page, shown after every update.',
+  ] },
+  { v: '1.2', date: '20 Dec 2026', items: [
+    'Quick Play: pick Assassin, Guard or Any and get matched. AI fills empty spots.',
+    'Guard limit per map and balanced weapons (no team full of shield + shotgun).',
+    'Install Blindside as an app from your browser.',
+  ] },
+];
+function renderNews() {
+  const box = $('newsList'); box.textContent = '';
+  CHANGELOG.forEach((e, i) => {
+    const card = document.createElement('div'); card.className = 'card nv' + (i ? ' old' : '');
+    const h = document.createElement('h3'); h.textContent = 'Version ' + e.v + (i ? '' : ' \u2014 latest');
+    const d = document.createElement('div'); d.className = 'dt'; d.textContent = e.date;
+    const ul = document.createElement('ul');
+    for (const it of e.items) { const li = document.createElement('li'); li.textContent = it; ul.appendChild(li); }
+    card.append(h, d, ul); box.appendChild(card);
+  });
+}
+function openNews() { renderNews(); showScreen('news'); $('news').scrollTop = 0; try { localStorage.setItem('blindside:seenV', CHANGELOG[0].v); } catch {} }
+$('newsVer').textContent = 'v' + CHANGELOG[0].v;
+$('newsBtn').onclick = openNews;
+$('newsClose').onclick = $('newsOk').onclick = () => showScreen('menu');
+(() => {
+  let seen = null, returning = false;
+  try {
+    seen = localStorage.getItem('blindside:seenV');
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('blindside:') && k !== 'blindside:seenV') returning = true; }
+    if (!seen && !returning) localStorage.setItem('blindside:seenV', CHANGELOG[0].v); // brand-new player: nothing to announce
+  } catch { return; }
+  if (returning && seen !== CHANGELOG[0].v) setTimeout(() => { if (!$('menu').hidden) openNews(); }, 600);
+})();
+
 let fbKind = 'Idea', fbOpened = 0;
 for (const b of $('fbKind').querySelectorAll('button')) b.onclick = () => {
   fbKind = b.dataset.k; for (const o of $('fbKind').querySelectorAll('button')) o.classList.toggle('on', o === b);
