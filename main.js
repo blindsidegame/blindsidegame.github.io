@@ -69,6 +69,77 @@ const GUARD_COLORS = [0x4da3ff, 0x3fd0b0, 0xffa14a, 0xc58bff, 0xff7aa8, 0x9ad14a
 const BOT_COLOR = 0x7f8c5a;
 const ASSASSIN_COLOR = 0x46357a;
 
+// ================================================================ cosmetics + player profile
+// Everything here is cosmetic: no item changes how the game plays.
+const COSMETICS = {
+  sk: { // assassin skins: body, accent (scarf/mask), emissive, translucent
+    def: { name: 'Shadow Cloak', price: 0, body: 0x46357a, accent: 0xff2e54, em: 0x1a0d33 },
+    crimson: { name: 'Crimson', price: 300, body: 0x7a1022, accent: 0x15151c, em: 0x2a0408 },
+    night: { name: 'Midnight', price: 500, body: 0x15151c, accent: 0x8f6bff, em: 0x0a0618 },
+    neon: { name: 'Neon', price: 800, body: 0x0d6f7d, accent: 0x39ffe0, em: 0x0a5a66 },
+    ghost: { name: 'Ghost', price: 1200, body: 0xd8e2ff, accent: 0x8fb0ff, em: 0x334477, ghost: true },
+    gold: { name: 'Golden', price: 2000, body: 0xc99a2e, accent: 0x17171c, em: 0x3a2a06, metal: true },
+  },
+  gk: { // guard skins (human guards): body colour, helmet tint
+    def: { name: 'Team colour', price: 0 },
+    desert: { name: 'Desert', price: 300, body: 0xc9a46a, helmet: 0x8a6a3a },
+    arctic: { name: 'Arctic', price: 400, body: 0xe8eef6, helmet: 0xaab8c8 },
+    ops: { name: 'Night Ops', price: 500, body: 0x23272f, helmet: 0x111318 },
+    royal: { name: 'Royal', price: 900, body: 0x3046d1, helmet: 0xd4a630 },
+    gold: { name: 'Golden', price: 2000, body: 0xd4a630, helmet: 0xfff0b0, metal: true },
+  },
+  kf: { // assassin kill effects: particle colour + ring
+    def: { name: 'Classic', price: 0, part: 'blood', ring: null },
+    shadow: { name: 'Shadow Smoke', price: 400, part: 'shadow', ring: 0x8f6bff },
+    ice: { name: 'Ice Shatter', price: 600, part: 'ice', ring: 0x7fe8ff },
+    fire: { name: 'Inferno', price: 600, part: 'fire', ring: 0xff7a2e },
+    coins: { name: 'Jackpot', price: 1000, part: 'coin', ring: 0xffd24a },
+    bolt: { name: 'Lightning', price: 1200, part: 'bolt', ring: 0xbfe0ff, flash: true },
+  },
+  tr: { // assassin trail after kills
+    def: { name: 'Streak colours', price: 0, color: null },
+    neon: { name: 'Neon Trail', price: 350, color: 0x39ffe0 },
+    flame: { name: 'Flame Trail', price: 450, color: 0xff5a1f },
+    void: { name: 'Void Trail', price: 450, color: 0x9a4dff },
+    rainbow: { name: 'Rainbow Trail', price: 1500, color: 'rainbow' },
+  },
+};
+const COS_KEYS = ['sk', 'gk', 'kf', 'tr'];
+const cosItem = (slot, id) => COSMETICS[slot][id] || COSMETICS[slot].def;
+const DEFAULT_PROFILE = () => ({
+  v: 1, coins: 150, owned: { sk: ['def'], gk: ['def'], kf: ['def'], tr: ['def'] }, eq: { sk: 'def', gk: 'def', kf: 'def', tr: 'def' },
+  stats: { matches: 0, wins: 0, a: { p: 0, w: 0 }, g: { p: 0, w: 0 }, kills: 0, deaths: 0, dmg: 0, best: 0, time: 0, online: 0 },
+  updated: 0,
+});
+function cleanProfile(p) {
+  const d = DEFAULT_PROFILE();
+  if (!p || typeof p !== 'object') return d;
+  const num = (v, max = 1e9) => (Number.isFinite(+v) ? Math.max(0, Math.min(max, Math.floor(+v))) : 0);
+  d.coins = num(p.coins, 1e7);
+  for (const k of COS_KEYS) {
+    const own = Array.isArray(p.owned && p.owned[k]) ? p.owned[k].filter((id) => COSMETICS[k][id]) : [];
+    d.owned[k] = [...new Set(['def', ...own])];
+    const e = p.eq && p.eq[k]; d.eq[k] = d.owned[k].includes(e) ? e : 'def';
+  }
+  const st = p.stats || {};
+  for (const k of ['matches', 'wins', 'kills', 'deaths', 'dmg', 'best', 'time', 'online']) d.stats[k] = num(st[k]);
+  for (const r of ['a', 'g']) d.stats[r] = { p: num(st[r] && st[r].p), w: num(st[r] && st[r].w) };
+  d.updated = num(p.updated, 9e15);
+  if (typeof p.uid === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(p.uid)) d.uid = p.uid;
+  return d;
+}
+let PROFILE = (() => { try { return cleanProfile(JSON.parse(localStorage.getItem('blindside:profile'))); } catch { return DEFAULT_PROFILE(); } })();
+const profileListeners = [];
+function saveProfile(touch = true) {
+  if (touch) PROFILE.updated = Date.now();
+  try { localStorage.setItem('blindside:profile', JSON.stringify(PROFILE)); } catch {}
+  for (const f of profileListeners) try { f(PROFILE); } catch {}
+}
+const myCos = () => ({ ...PROFILE.eq });
+const cosStr = (c) => COS_KEYS.map((k) => (c && COSMETICS[k][c[k]] ? c[k] : 'def')).join('.');
+const parseCos = (s) => { const a = String(s || '').split('.'); const o = {}; COS_KEYS.forEach((k, i) => { o[k] = COSMETICS[k][a[i]] ? a[i] : 'def'; }); return o; };
+const winRate = (w, p) => (p ? Math.round((w / p) * 100) + '%' : '—');
+
 // ================================================================ audio
 const Sfx = {
   ctx: null, nb: null, master: null,
@@ -540,13 +611,19 @@ function makeBadge() {
   return s;
 }
 
-function makeChar(kind, color, wkey = 'rifle') {
+function makeChar(kind, color, wkey = 'rifle', cos = null) {
   const root = new THREE.Group();
   const body = new THREE.Group(); // tilts when dying
   body.scale.setScalar(1.18);
   root.add(body);
-  const baseEm = kind === 'a' ? 0x1a0d33 : 0x000000;
-  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: 0.62, emissive: baseEm });
+  const sk = kind === 'a' ? cosItem('sk', cos && cos.sk) : null;
+  const gk = kind === 'g' && cos && cos.gk && cos.gk !== 'def' ? cosItem('gk', cos.gk) : null;
+  if (sk) color = sk.body; else if (gk) color = gk.body;
+  const skin = sk || gk;
+  const baseEm = sk ? sk.em : 0x000000;
+  const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: skin && skin.metal ? 0.3 : 0.62, metalness: skin && skin.metal ? 0.65 : 0, emissive: baseEm });
+  if (sk && sk.ghost) { bodyMat.transparent = true; bodyMat.opacity = 0.62; bodyMat.depthWrite = false; }
+  const accent = sk ? new THREE.MeshStandardMaterial({ color: sk.accent, roughness: 0.5, emissive: sk.accent, emissiveIntensity: sk.ghost || sk.accent === 0x39ffe0 ? 0.6 : 0.15 }) : MAT.red;
   const pants = kind === 'a' ? MAT.dark : new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.45), roughness: 0.7 });
   const lL = new THREE.Mesh(geo.leg, pants); lL.position.set(-0.1, 0.45, 0);
   const lR = new THREE.Mesh(geo.leg, pants); lR.position.set(0.1, 0.45, 0);
@@ -558,11 +635,11 @@ function makeChar(kind, color, wkey = 'rifle') {
   if (kind === 'a') {
     const hood = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), bodyMat);
     hood.position.y = 1.12; hood.rotation.x = -0.25;
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 18), MAT.red);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 18), accent);
     scarf.rotation.x = Math.PI / 2; scarf.position.y = 0.95;
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.32), MAT.red);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.32), accent);
     tail.position.set(0.06, 0.93, -0.25); tail.rotation.x = 0.5;
-    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.1), MAT.red);
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.1), accent);
     mask.position.set(0, 1.12, 0.13);
     const knife = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.34), MAT.metal);
     knife.position.set(0, -0.36, 0.14);
@@ -570,7 +647,7 @@ function makeChar(kind, color, wkey = 'rifle') {
     body.add(hood, scarf, tail, mask);
   } else {
     const w = WEAPONS[wkey] || WEAPONS.rifle;
-    const hm = new THREE.MeshStandardMaterial({ color: w.helmet, roughness: 0.45, metalness: w.shield ? 0.5 : 0.1 });
+    const hm = new THREE.MeshStandardMaterial({ color: gk && gk.helmet ? gk.helmet : w.helmet, roughness: 0.45, metalness: w.shield || (gk && gk.metal) ? 0.5 : 0.1 });
     if (wkey === 'rifle') {
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 0.1, 18), hm); cap.position.y = 1.24;
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.14), hm); brim.position.set(0, 1.2, 0.16);
@@ -675,7 +752,9 @@ const tierColor = (n) => TIER_COLORS[Math.min(n, TIER_COLORS.length - 1)];
 const bulletGeo = new THREE.BoxGeometry(0.06, 0.06, 0.55);
 const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe28a });
 const partGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
-const partMats = { blood: new THREE.MeshBasicMaterial({ color: 0xb0122c }), spark: new THREE.MeshBasicMaterial({ color: 0xffd27a }) };
+const partMats = { blood: new THREE.MeshBasicMaterial({ color: 0xb0122c }), spark: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
+  shadow: new THREE.MeshBasicMaterial({ color: 0x6b3dff }), ice: new THREE.MeshBasicMaterial({ color: 0x9fefff }), fire: new THREE.MeshBasicMaterial({ color: 0xff6a1f }),
+  coin: new THREE.MeshBasicMaterial({ color: 0xffd24a }), bolt: new THREE.MeshBasicMaterial({ color: 0xdfefff }) };
 const decalGeo = new THREE.PlaneGeometry(1.3, 1.3);
 const slashGeo = new THREE.RingGeometry(0.45, 0.72, 24, 1, -1.1, 2.2);
 const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.06, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }), 120);
@@ -851,7 +930,9 @@ class Actor {
     this.buf = []; this.phase = Math.random() * 6; this.deadT = -1; this.lastSeen = null; this.seenAt = -99;
     this.ai = { mode: 'patrol', wait: rnd(0, 1.5), sweep: 0, base: this.a, noise: null };
     this.lastShot = 0; this.lastPing = 0; this.lastChat = 0;
-    this.v = makeChar(this.kind, this.color, this.wkey);
+    this.cos = o.cos ? parseCos(cosStr(o.cos)) : null;
+    this.rep = { k: 0, dmg: 0, taken: 0, shots: 0, hits: 0, diedAt: null, best: 0 };
+    this.v = makeChar(this.kind, this.color, this.wkey, this.cos);
     scene.add(this.v.root);
     if (this.kind === 'g') {
       this.cone = new Cone();
@@ -975,11 +1056,11 @@ function setupMatch({ mapKey, seed, roles, bots, myId, level = 5, botWeapons = n
   for (const p of roles) {
     if (p.role === 'a') {
       const ctrl = p.ai ? (S.sim ? 'bot' : 'remote') : p.ctrl;
-      const a = new Actor({ id: p.id, kind: 'a', name: p.name, color: ASSASSIN_COLOR, ctrl, isBot: !!p.ai, x: as[0], z: as[1], a: face(as[0], as[1]), tag: S.mode === 'mp' || !!p.ai });
+      const a = new Actor({ id: p.id, kind: 'a', name: p.name, color: ASSASSIN_COLOR, cos: p.cos, ctrl, isBot: !!p.ai, x: as[0], z: as[1], a: face(as[0], as[1]), tag: S.mode === 'mp' || !!p.ai });
       S.actors.set(p.id, a); S.assassin = a;
     } else if (p.role === 'g' && gi < gs.length) {
       const [x, z] = gs[gi++];
-      const a = new Actor({ id: p.id, kind: 'g', name: p.name, color: GUARD_COLORS[ci++ % GUARD_COLORS.length], ctrl: p.ctrl, weapon: p.weapon, x, z, a: face(x, z), tag: true });
+      const a = new Actor({ id: p.id, kind: 'g', name: p.name, color: GUARD_COLORS[ci++ % GUARD_COLORS.length], cos: p.cos, ctrl: p.ctrl, weapon: p.weapon, x, z, a: face(x, z), tag: true });
       S.actors.set(p.id, a);
     }
   }
@@ -1021,7 +1102,7 @@ function startSolo(level) {
   S.mode = 'solo'; S.soloRole = 'a'; S.sim = true; S.level = level; S.matchId = 'solo' + rid(4);
   const mapKey = levelMap(level);
   const bots = Math.min(3 + level, 14);
-  setupMatch({ mapKey, seed: (Math.random() * 1e9) | 0, roles: [{ id: 'me', role: 'a', name: myName(), ctrl: 'local' }], bots, myId: 'me', level });
+  setupMatch({ mapKey, seed: (Math.random() * 1e9) | 0, roles: [{ id: 'me', role: 'a', name: myName(), ctrl: 'local', cos: myCos() }], bots, myId: 'me', level });
   beginCountdown(2.2);
   levelBanner(`Level ${level}`, mapName(mapKey));
   if (INTRO[level]) setTimeout(() => feed(INTRO[level], 'y'), 400);
@@ -1033,7 +1114,7 @@ function startSoloGuard(level) {
   const mates = clamp(2 + Math.floor(level / 2), 2, 9);
   setupMatch({
     mapKey, seed: (Math.random() * 1e9) | 0, myId: 'me', bots: mates, level: 5,
-    roles: [{ id: 'me', role: 'g', name: myName(), ctrl: 'local', weapon: wSel() }, { id: 'ai', role: 'a', name: 'Shadow (AI)', ai: true }],
+    roles: [{ id: 'me', role: 'g', name: myName(), ctrl: 'local', weapon: wSel(), cos: myCos() }, { id: 'ai', role: 'a', name: 'Shadow (AI)', ai: true }],
   });
   if (S.assassin) S.assassin.hp = S.assassin.maxHp = diff.hp;
   S.dur = S.timeLeft = 150;
@@ -1122,6 +1203,7 @@ function shotFx(shooter, mx, mz, dx, dz) {
   }
   muzzle(mx, mz);
   shooter.recoil = 1;
+  if (shooter.rep && S.phase === 'play') shooter.rep.shots += w.pellets;
   Sfx.play(w.pellets > 1 ? 'shotgun' : w.laser ? 'sniper' : 'shot', volAt(mx, mz));
 }
 
@@ -1143,6 +1225,9 @@ function assassinDie(A) {
   if (!A.alive) return;
   A.alive = false; A.hp = 0; A.deadT = 0; A.fallDir = -1;
   A.path = null;
+  if (A.rep) A.rep.diedAt = S.t;
+  const killer = S.actors.get(A.lastHitBy);
+  if (killer && killer.rep) { killer.rep.k++; killer.rep.finisher = true; }
   decal(A.x, A.z, 1.1);
   burst(A.x, 0.8, A.z, 14, 'blood', 3);
   Sfx.play('hit', volAt(A.x, A.z));
@@ -1158,7 +1243,14 @@ function killGuard(g, byLocal, byAI = false) {
   const A = S.assassin;
   const ka = A ? Math.atan2(g.z - A.z, g.x - A.x) : g.a;
   g.kb = [Math.cos(ka) * 0.6, Math.sin(ka) * 0.6];
-  burst(g.x, 0.9, g.z, 16, 'blood', 3.2);
+  const kf = cosItem('kf', A && A.cos && A.cos.kf);
+  burst(g.x, 0.9, g.z, kf.part === 'blood' ? 16 : 6, 'blood', 3.2);
+  if (kf.part !== 'blood') {
+    burst(g.x, 1, g.z, 22, kf.part, kf.part === 'coin' ? 4.5 : 3.6);
+    if (kf.ring) shockwave(g.x, g.z, kf.ring, 2.8);
+    for (let i = 0; i < 8; i++) trailDot(g.x + rnd(-0.5, 0.5), rnd(0.3, 1.5), g.z + rnd(-0.5, 0.5), kf.ring || 0xffffff, rnd(0.35, 0.7));
+    if (kf.flash && byLocal) screenFlash(0xdfefff, 0.3);
+  }
   setTimeout(() => decal(g.x + g.kb[0], g.z + g.kb[1], 1), 250);
   Sfx.play('stab', byLocal ? 1 : volAt(g.x, g.z));
   if (Sfx.ctx) {
@@ -1167,6 +1259,8 @@ function killGuard(g, byLocal, byAI = false) {
   }
   if (byAI && A) slash(A.x, A.z, A.a);
   if (A) registerKill(A, g, byLocal);
+  if (g.rep) { g.rep.diedAt = S.t; g.rep.taken += 100; }
+  if (A && A.rep) { A.rep.k++; A.rep.dmg += 100; A.rep.best = Math.max(A.rep.best, A.streak || 1); }
   if (A && (A.ctrl === 'local' || A.ctrl === 'bot')) {
     const max = A.maxHp || CFG.hp;
     if (A.alive && A.hp < max) { A.hp = Math.min(max, A.hp + CFG.killHeal); if (A === S.me) $('hpBar').classList.add('gain'), setTimeout(() => $('hpBar').classList.remove('gain'), 400); }
@@ -1653,6 +1747,7 @@ function checkEnd() {
 function endMatch(res) {
   if (S.res && S.phase === 'over') return;
   S.res = res; S.phase = 'over'; S.stats.end = S.t;
+  try { awardMatch(res); } catch (e) { console.error(e); }
   for (const a of S.actors.values()) a.path = null;
   const won = (S.role === 'a' && res.w === 'a') || (S.role === 'g' && res.w === 'g');
   setTimeout(() => Sfx.play(won ? 'win' : S.role === 's' ? 'win' : 'lose', 0.8), 300);
@@ -1671,7 +1766,13 @@ function updateFx(dt) {
       // segment vs circle
       const ex = A.x - b.x, ez = A.z - b.z, proj = clamp(ex * b.dx + ez * b.dz, 0, Math.min(step, wall));
       const cx = b.x + b.dx * proj - A.x, cz = b.z + b.dz * proj - A.z;
-      if (cx * cx + cz * cz < 0.36 * 0.36) { hitAssassin(A, b.dmg); dead = true; }
+      if (cx * cx + cz * cz < 0.36 * 0.36) {
+        const o = S.actors.get(b.owner);
+        if (o && o.rep) { o.rep.hits++; o.rep.dmg += b.dmg; }
+        if (A.rep) A.rep.taken += b.dmg;
+        A.lastHitBy = b.owner;
+        hitAssassin(A, b.dmg); dead = true;
+      }
     }
     if (!dead && wall < step) { burst(b.x + b.dx * wall, 0.85, b.z + b.dz * wall, 4, 'spark', 2); dead = true; }
     b.x += b.dx * step; b.z += b.dz * step; b.life -= dt;
@@ -1763,7 +1864,8 @@ function updateVisuals(dt) {
       a.boostT = Math.max(0, (a.boostT || 0) - dt);
       a.auraT = Math.max(0, (a.auraT || 0) - dt);
       const tier = a.auraT > 0 && a.alive ? a.streak || 1 : 0;
-      const col = tierColor(tier);
+      const trc = a.cos ? cosItem('tr', a.cos.tr).color : null;
+      const col = trc === 'rainbow' ? new THREE.Color().setHSL(Math.round(((S.t * 0.6) % 1) * 12) / 12, 1, 0.6).getHex() : trc || tierColor(tier);
       if (!a.aura) {
         a.aura = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.82, 40), new THREE.MeshBasicMaterial({ map: ringTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
         a.aura.rotation.x = -Math.PI / 2; a.aura.position.y = 0.05; a.v.root.add(a.aura);
@@ -1780,7 +1882,7 @@ function updateVisuals(dt) {
         if (a.trailT <= 0) {
           a.trailT = Math.max(0.018, 0.06 - tier * 0.008);
           const n = tier >= 3 ? 2 : 1;
-          for (let i = 0; i < n; i++) trailDot(a.x + rnd(-0.2, 0.2), rnd(0.2, tier >= 3 ? 1.3 : 0.7), a.z + rnd(-0.2, 0.2), tier >= 2 ? col : 0xb9a6ff, rnd(0.25, 0.35) + tier * 0.07);
+          for (let i = 0; i < n; i++) trailDot(a.x + rnd(-0.2, 0.2), rnd(0.2, tier >= 3 ? 1.3 : 0.7), a.z + rnd(-0.2, 0.2), tier >= 2 || trc ? col : 0xb9a6ff, rnd(0.25, 0.35) + tier * 0.07);
         }
         if (tier >= 2) { a.ghostT = (a.ghostT || 0) - dt; if (a.ghostT <= 0 && Math.hypot(a.vx, a.vz) > 1) { a.ghostT = Math.max(0.07, 0.11 - tier * 0.01); afterimage(a, col); } }
       }
@@ -1973,7 +2075,7 @@ function updateCamera(dt) {
 
 // ================================================================ HUD
 function showHud(on) { $('hud').hidden = !on; }
-function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends']) $(s).hidden = s !== id; }
+function showScreen(id) { for (const s of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends', 'shop', 'profile']) $(s).hidden = s !== id; }
 // The Claude app's viewer takes vertical swipes for itself, so menus scroll
 // themselves: touch-action is off and a drag moves scrollTop, with momentum.
 function dragScroll(el) {
@@ -2006,7 +2108,7 @@ function dragScroll(el) {
   // a drag is not a tap on whatever it started over
   el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 }
-for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends']) dragScroll($(id));
+for (const id of ['menu', 'room', 'result', 'help', 'feedback', 'support', 'news', 'friends', 'shop', 'profile']) dragScroll($(id));
 let helpFrom = 'menu';
 $('helpBtn').onclick = () => { helpFrom = 'menu'; showScreen('help'); $('help').scrollTop = 0; };
 $('helpClose').onclick = $('helpClose2').onclick = () => showScreen(helpFrom);
@@ -2027,6 +2129,13 @@ $('supBtn').onclick = () => {
 $('supClose').onclick = () => showScreen('menu');
 // ---- What's new: add an entry at the top for every update; it pops up once for returning players ----
 const CHANGELOG = [
+  { v: '1.5', date: '20 Dec 2026', items: [
+    'Coins! Earn them from kills, damage, survival and wins. Online matches pay 1.5×.',
+    'Shop: assassin skins, guard skins, kill effects (Ice Shatter, Inferno, Jackpot, Lightning…) and trails. Looks only, no pay-to-win.',
+    'Match report after every game: kills, damage, accuracy, time alive and an MVP.',
+    'Profile with your win rate as assassin and guard, K/D, best streak and more.',
+    'Accounts are coming soon, so you can keep your coins and skins on any device.',
+  ] },
   { v: '1.4.2', date: '20 Dec 2026', items: [
     'Removed the background hiss: smoother music, no more static.',
     'Music stops when you exit a match, and all sound pauses when you leave the app.',
@@ -2175,7 +2284,7 @@ function updateHud() {
 function showResult() {
   const r = S.res;
   if (!r) return;
-  if (S.mode === 'mp' && R.quick) { clearTimeout(showResult.t); showResult.t = setTimeout(() => { if (!$('result').hidden && R.room) backToRoom(); }, 9000); }
+  if (S.mode === 'mp' && R.quick) { clearTimeout(showResult.t); showResult.t = setTimeout(() => { if (!$('result').hidden && R.room) backToRoom(); }, 15000); }
   let title;
   if (!r.w) title = 'MATCH ENDED';
   else if (S.role === 's') title = r.w === 'a' ? 'ASSASSIN WINS' : 'GUARDS WIN';
@@ -2201,6 +2310,7 @@ function showResult() {
     $('resAlt').onclick = leaveRoom;
   }
   showHud(false);
+  renderAward(); renderReport();
   renderResultFriends();
   showScreen('result');
 }
@@ -2320,6 +2430,230 @@ function hushAudio() { // cut music and dread at once (musicTick keeps them off 
   for (const g of [Music.bus.gain, Music.dread.gain]) { g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + 0.08); }
   Music.near = 0;
 }
+
+// ================================================================ coins, stats, shop, match report
+function awardMatch(res) {
+  const me = S.me, key = S.matchId || 'solo' + S.t;
+  S.award = null;
+  if (!me || (S.role !== 'a' && S.role !== 'g') || S.awardKey === key) return;
+  S.awardKey = key;
+  const won = res && res.w === S.role, online = S.mode === 'mp', r = me.rep || {};
+  const dur = Math.max(0, (S.stats.end || S.t) - (S.stats.start || 0));
+  const lines = [];
+  if (res && res.w) lines.push(['Match played', 10]);
+  if (S.role === 'a') {
+    if (r.k) lines.push([`${r.k} kill${r.k > 1 ? 's' : ''}`, r.k * 15]);
+    if ((r.best || 0) >= 2) lines.push([`Best streak x${r.best}`, (r.best - 1) * 10]);
+  } else {
+    if (r.dmg) lines.push([`${r.dmg} damage`, Math.floor(r.dmg / 10)]);
+    if (r.finisher) lines.push(['Final shot', 30]);
+    if (me.alive && res && res.w) lines.push(['Survived', 10]);
+  }
+  if (won) lines.push(['Victory', 40]);
+  let total = lines.reduce((a, l) => a + l[1], 0);
+  if (online && total) { const extra = Math.round(total * 0.5); lines.push(['Online bonus ×1.5', extra]); total += extra; }
+  total = Math.min(400, total);
+  const st = PROFILE.stats;
+  st.matches++; if (won) st.wins++;
+  st[S.role].p++; if (won) st[S.role].w++;
+  st.kills += r.k || 0; if (!me.alive) st.deaths++;
+  st.dmg += r.dmg || 0; st.best = Math.max(st.best, r.best || 0); st.time += Math.round(dur); if (online) st.online++;
+  PROFILE.coins += total;
+  saveProfile();
+  S.award = { lines, total, balance: PROFILE.coins };
+}
+function renderAward() {
+  const a = S.award; $('coinBox').hidden = !a;
+  if (!a) return;
+  $('coinTot').textContent = a.total; $('coinBal').textContent = a.balance.toLocaleString();
+  const box = $('coinLines'); box.textContent = '';
+  for (const [t, v] of a.lines) { const d = document.createElement('div'); const l = document.createElement('span'); l.textContent = t; const r = document.createElement('span'); r.textContent = '+' + v; d.append(l, r); box.appendChild(d); }
+}
+const fmtSec = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function renderReport() {
+  const box = $('repTable'); box.textContent = '';
+  const acts = [...S.actors.values()].filter((a) => a.rep);
+  $('repBox').hidden = !acts.length || S.mode === 'menu';
+  if (!acts.length) return;
+  const end = S.stats.end || S.t, start = S.stats.start || 0;
+  const score = (a) => a.rep.k * 100 + a.rep.dmg + (a.alive ? 60 : 0) + (a.rep.finisher ? 150 : 0);
+  const winSide = S.res && S.res.w;
+  const pool = acts.filter((a) => !winSide || a.kind === winSide);
+  const mvp = pool.length ? pool.reduce((b, a) => (score(a) > score(b) ? a : b)) : null;
+  acts.sort((a, b) => (a.kind === b.kind ? (b.human - a.human) || score(b) - score(a) : a.kind === 'a' ? -1 : 1));
+  const cell = (t, cls) => { const d = document.createElement('div'); d.className = cls || ''; d.textContent = t; box.appendChild(d); return d; };
+  for (const h of ['Player', 'K', 'DMG', 'ACC', 'ALIVE']) cell(h, 'h' + (h === 'Player' ? '' : ' r'));
+  for (const a of acts.slice(0, 16)) {
+    const dead = !a.alive, cls = (a === S.me ? ' me' : '') + (dead ? ' dead' : '');
+    const n = cell('', 'n' + cls);
+    const dot = document.createElement('i'); dot.style.background = a.kind === 'a' ? 'var(--red)' : a.isBot ? '#7f8c5a' : 'var(--blue)';
+    const nm = document.createElement('span'); nm.textContent = (a === S.me ? 'You' : a.name || (a.kind === 'a' ? 'Assassin' : 'Guard'));
+    n.append(dot, nm);
+    if (a === mvp) { const m = document.createElement('span'); m.className = 'mvp'; m.textContent = 'MVP'; n.appendChild(m); }
+    cell(a.rep.k, 'r' + cls); cell(a.rep.dmg, 'r' + cls);
+    cell(a.kind === 'g' && a.rep.shots ? Math.round((a.rep.hits / a.rep.shots) * 100) + '%' : '—', 'r' + cls);
+    cell(dead && a.rep.diedAt != null ? fmtSec(Math.max(0, a.rep.diedAt - start)) : '✓', 'r' + cls);
+  }
+}
+function refreshCoins() { $('coinN').textContent = PROFILE.coins.toLocaleString(); $('shopCoins').textContent = PROFILE.coins.toLocaleString(); }
+profileListeners.push(refreshCoins);
+refreshCoins();
+// shop
+let shopTab = 'sk';
+const hex = (c) => '#' + new THREE.Color(c).getHexString();
+function swatch(slot, it) {
+  const d = document.createElement('div'); d.className = 'sw';
+  if (slot === 'sk') { d.style.background = `radial-gradient(circle at 35% 30%, ${hex(it.body)}, ${hex(new THREE.Color(it.body).multiplyScalar(0.55))})`; if (it.ghost) d.style.opacity = 0.7; const b = document.createElement('i'); b.style.background = hex(it.accent); d.appendChild(b); }
+  else if (slot === 'gk') { const c = it.body || 0x4da3ff; d.style.background = `radial-gradient(circle at 35% 30%, ${hex(c)}, ${hex(new THREE.Color(c).multiplyScalar(0.5))})`; if (it.helmet) { const b = document.createElement('i'); b.style.cssText = `top:12%;height:22%;background:${hex(it.helmet)}`; d.appendChild(b); } if (!it.body) d.style.background = 'conic-gradient(#4da3ff,#3fd0b0,#ffa14a,#c58bff,#ff7aa8,#4da3ff)'; }
+  else if (slot === 'kf') { const c = it.ring || 0xb0122c; d.style.background = `radial-gradient(circle, ${hex(c)} 0 18%, transparent 19% 34%, ${hex(c)} 35% 42%, transparent 43%), #0c1224`; d.style.boxShadow = `0 0 18px ${hex(c)}`; }
+  else { d.style.background = it.color === 'rainbow' ? 'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)' : it.color ? `linear-gradient(90deg, transparent, ${hex(it.color)})` : 'linear-gradient(90deg,#fff,#ffc861,#ff8a3d,#ff3d5e,#d04dff)'; }
+  return d;
+}
+function renderShop() {
+  for (const b of $('shopTabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.t === shopTab);
+  const g = $('shopGrid'); g.textContent = '';
+  for (const [id, it] of Object.entries(COSMETICS[shopTab])) {
+    const owned = PROFILE.owned[shopTab].includes(id), eq = PROFILE.eq[shopTab] === id;
+    const c = document.createElement('div'); c.className = 'si' + (eq ? ' eq' : '');
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
+    const pr = document.createElement('div'); pr.className = 'pr'; pr.textContent = owned ? 'Owned' : `🪙 ${it.price.toLocaleString()}`;
+    const b = document.createElement('button');
+    if (eq) { b.textContent = 'Equipped'; b.className = 'ghost'; b.disabled = true; }
+    else if (owned) { b.textContent = 'Equip'; b.className = 'blue'; b.onclick = () => { PROFILE.eq[shopTab] = id; saveProfile(); renderShop(); Sfx.play('tap', 1); }; }
+    else {
+      const can = PROFILE.coins >= it.price;
+      b.textContent = can ? 'Buy' : 'Need more coins'; b.className = can ? 'primary' : 'ghost'; b.disabled = !can;
+      b.onclick = () => {
+        if (PROFILE.coins < it.price || PROFILE.owned[shopTab].includes(id)) return;
+        PROFILE.coins -= it.price; PROFILE.owned[shopTab].push(id); PROFILE.eq[shopTab] = id; saveProfile();
+        Sfx.init(); Sfx.play('heal', 1); renderShop();
+      };
+    }
+    c.append(swatch(shopTab, it), nm, pr, b); g.appendChild(c);
+  }
+  refreshCoins();
+}
+for (const b of $('shopTabs').querySelectorAll('button')) b.onclick = () => { shopTab = b.dataset.t; renderShop(); };
+$('shopBtn').onclick = $('coinPill').onclick = () => { renderShop(); showScreen('shop'); $('shop').scrollTop = 0; };
+$('shopClose').onclick = () => toMenu();
+// profile
+function renderStats() {
+  const st = PROFILE.stats, g = $('statGrid'); g.textContent = '';
+  const kd = st.deaths ? (st.kills / st.deaths).toFixed(2) : st.kills ? st.kills.toFixed(2) : '—';
+  for (const [v, l] of [[st.matches, 'Matches'], [winRate(st.wins, st.matches), 'Win rate'], [st.online, 'Online'],
+    [winRate(st.a.w, st.a.p), `Assassin (${st.a.p})`], [winRate(st.g.w, st.g.p), `Guard (${st.g.p})`], [st.best ? 'x' + st.best : '—', 'Best streak'],
+    [st.kills, 'Kills'], [kd, 'K/D'], [st.dmg.toLocaleString(), 'Damage'], [st.time >= 3600 ? Math.floor(st.time / 3600) + 'h ' + Math.floor((st.time % 3600) / 60) + 'm' : Math.floor(st.time / 60) + 'm', 'Played'], [PROFILE.coins.toLocaleString(), 'Coins'], [COS_KEYS.reduce((n, k) => n + PROFILE.owned[k].length - 1, 0), 'Items']]) {
+    const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = v; const s2 = document.createElement('span'); s2.textContent = l; d.append(b, s2); g.appendChild(d);
+  }
+}
+$('profBtn').onclick = () => { renderStats(); renderAccount(); showScreen('profile'); $('profile').scrollTop = 0; };
+$('profClose').onclick = () => toMenu();
+
+// ================================================================ accounts (website build only)
+// Firebase email/password or Google sign-in; the profile is kept in Firestore at users/{uid}.
+// The page only gets window.BS_FIREBASE on the website, so everywhere else this stays off.
+const ACC = { fb: null, auth: null, db: null, user: null, pushT: 0, pushing: false, dirty: false, loaded: false };
+window.BS_ACCOUNT = !!window.BS_FIREBASE;
+const acctMsg = (t) => { $('acctMsg').textContent = t || ''; };
+const authErr = (e) => {
+  const c = (e && e.code) || '';
+  return ({ 'auth/invalid-email': 'That email address looks wrong.', 'auth/missing-password': 'Enter a password.', 'auth/weak-password': 'Use at least 6 characters.',
+    'auth/email-already-in-use': 'That email already has an account. Sign in instead.', 'auth/invalid-credential': 'Wrong email or password.', 'auth/wrong-password': 'Wrong email or password.',
+    'auth/user-not-found': 'No account with that email. Create one first.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.',
+    'auth/popup-closed-by-user': 'Sign-in window closed.', 'auth/popup-blocked': 'Your browser blocked the sign-in window. Allow pop-ups and try again.',
+    'auth/network-request-failed': 'No connection. Check your internet.', 'auth/unauthorized-domain': 'This site is not allowed to sign in yet.' })[c] || 'Something went wrong. Try again.';
+};
+async function accInit() {
+  if (!window.BS_FIREBASE || ACC.fb) return;
+  try {
+    const fb = (ACC.fb = await import('./lib/firebase.js'));
+    const app = fb.initializeApp(window.BS_FIREBASE);
+    ACC.auth = fb.initializeAuth(app, { persistence: [fb.indexedDBLocalPersistence, fb.browserLocalPersistence], popupRedirectResolver: fb.browserPopupRedirectResolver });
+    ACC.db = fb.getFirestore(app);
+    fb.onAuthStateChanged(ACC.auth, (u) => accUser(u));
+  } catch (e) { console.error(e); window.BS_ACCOUNT = false; renderAccount(); }
+}
+async function accUser(u) {
+  const was = ACC.user; ACC.user = u; ACC.loaded = false;
+  if (!u) {
+    if (was) { PROFILE = DEFAULT_PROFILE(); saveProfile(false); } // signed out: this device becomes a guest again
+    renderAccount(); return;
+  }
+  renderAccount(); if (!$('acctMsg').textContent) acctMsg('Loading your save…');
+  try {
+    const ref = ACC.fb.doc(ACC.db, 'users', u.uid);
+    const snap = await ACC.fb.getDoc(ref);
+    if (snap.exists()) {
+      const cloud = cleanProfile(snap.data());
+      if (!PROFILE.uid && (PROFILE.stats.matches || PROFILE.coins > DEFAULT_PROFILE().coins)) { // never merge another account's cached save
+        // first sign-in on this device: add the guest progress to the account once
+        cloud.coins += Math.min(2000, Math.max(0, PROFILE.coins - DEFAULT_PROFILE().coins)); // the database accepts at most +2000 per save
+        for (const k of COS_KEYS) cloud.owned[k] = [...new Set([...cloud.owned[k], ...PROFILE.owned[k]])];
+        for (const k of ['matches', 'wins', 'kills', 'deaths', 'dmg', 'time', 'online']) cloud.stats[k] += PROFILE.stats[k];
+        for (const r of ['a', 'g']) { cloud.stats[r].p += PROFILE.stats[r].p; cloud.stats[r].w += PROFILE.stats[r].w; }
+        cloud.stats.best = Math.max(cloud.stats.best, PROFILE.stats.best);
+        ACC.dirty = true;
+      }
+      PROFILE = cloud;
+    } else { ACC.dirty = true; PROFILE.coins = Math.min(PROFILE.coins, 5000); } // new account: upload this device's progress
+    PROFILE.uid = u.uid;
+    ACC.loaded = true;
+    saveProfile(false);
+    if ($('acctMsg').textContent === 'Loading your save…') acctMsg('');
+    renderAccount();
+    if (ACC.dirty) accPush(true);
+  } catch (e) { console.error(e); acctMsg('Could not load your online save. Your progress is kept on this device.'); }
+}
+function accPush(now = false) {
+  if (!ACC.user || !ACC.loaded) return;
+  ACC.dirty = true;
+  const wait = Math.max(0, ACC.pushT + 6500 - Date.now()); // the database allows one save per 5 s
+  clearTimeout(accPush.t);
+  accPush.t = setTimeout(async () => {
+    if (ACC.pushing || !ACC.user) return;
+    ACC.pushing = true; ACC.dirty = false; ACC.pushT = Date.now();
+    const p = PROFILE;
+    try {
+      await ACC.fb.setDoc(ACC.fb.doc(ACC.db, 'users', ACC.user.uid), {
+        v: 1, name: myName(), coins: p.coins, owned: p.owned, eq: p.eq, stats: p.stats, updated: p.updated || Date.now(), ts: ACC.fb.serverTimestamp(),
+      });
+      $('syncNote').textContent = 'Saved online ✓';
+      ACC.fails = 0;
+    } catch (e) { console.error(e); ACC.dirty = true; ACC.fails = (ACC.fails || 0) + 1; $('syncNote').textContent = 'Not saved online yet — will retry.'; }
+    ACC.pushing = false;
+    if (ACC.dirty && ACC.fails < 4) accPush();
+  }, now ? Math.min(wait, 500) : wait);
+}
+profileListeners.push(() => { if (ACC.user && ACC.loaded) accPush(); });
+function renderAccount() {
+  const on = !!window.BS_ACCOUNT, u = ACC.user;
+  $('acctIn').hidden = !u; $('acctOut').hidden = !!u;
+  for (const id of ['gBtn', 'emIn', 'pwIn', 'siBtn', 'suBtn', 'fpBtn']) $(id).disabled = !on;
+  $('acctNote').textContent = on ? 'Sign in to save your coins, skins and stats online and use them on any device.' : 'Online accounts are coming soon. Your coins, skins and stats are saved on this device for now.';
+  if (u) { $('acctEmail').textContent = u.email || 'your Google account'; if (!$('syncNote').textContent) $('syncNote').textContent = ACC.loaded ? 'Your progress saves online automatically.' : 'Loading…'; }
+}
+const busy = (b) => { for (const id of ['gBtn', 'siBtn', 'suBtn', 'fpBtn', 'soBtn']) $(id).disabled = b; };
+async function authRun(fn, okMsg) {
+  if (!ACC.fb) { acctMsg('Connecting…'); await accInit(); if (!ACC.fb) { acctMsg('Online accounts are not available right now.'); return; } }
+  busy(true); acctMsg('');
+  try { await fn(); if (okMsg) acctMsg(okMsg); } catch (e) { acctMsg(authErr(e)); }
+  busy(false); renderAccount();
+}
+$('gBtn').onclick = () => authRun(() => ACC.fb.signInWithPopup(ACC.auth, new ACC.fb.GoogleAuthProvider()));
+$('siBtn').onclick = () => authRun(() => ACC.fb.signInWithEmailAndPassword(ACC.auth, $('emIn').value.trim(), $('pwIn').value));
+$('suBtn').onclick = () => authRun(async () => {
+  if (!agreedTerms()) { try { localStorage.setItem('blindside:terms', '1'); } catch {} }
+  const c = await ACC.fb.createUserWithEmailAndPassword(ACC.auth, $('emIn').value.trim(), $('pwIn').value);
+  try { await ACC.fb.sendEmailVerification(c.user); } catch {}
+}, 'Account created. Check your email to verify it.');
+$('fpBtn').onclick = () => authRun(async () => {
+  const em = $('emIn').value.trim(); if (!em) throw { code: 'auth/invalid-email' };
+  await ACC.fb.sendPasswordResetEmail(ACC.auth, em);
+}, 'If that email has an account, a reset link is on its way.');
+$('soBtn').onclick = () => authRun(async () => { if (ACC.dirty) { clearTimeout(accPush.t); } await ACC.fb.signOut(ACC.auth); }, 'Signed out.');
+if (window.BS_FIREBASE) setTimeout(accInit, 1200);
+
+
 function toMenu() { hushAudio(); startAttract(); showScreen('menu'); refreshMenu(); renderRoomList(); }
 
 // ================================================================ input
@@ -2662,7 +2996,7 @@ async function enterRoom(code, quick = false) {
   R.quick = !!quick;
   R.role = quick ? store.get('qpRole', 'x') : 'g';
   if (quick) { R.qpStart = Date.now(); R.qpSec = -1; R.qpMap = [0, 1, 2][(Math.random() * 3) | 0]; }
-  R.room.presence({ n: myName(), r: R.role, j: R.joinT, w: wSel(), qp: quick ? 1 : null, u: MY_UID });
+  R.room.presence({ n: myName(), r: R.role, j: R.joinT, w: wSel(), qp: quick ? 1 : null, u: MY_UID, cs: cosStr(myCos()) });
   friendAd();
   R.unsub = R.room.onPeers(() => { R.dirty = true; });
   $('roomCode').textContent = code;
@@ -2789,8 +3123,8 @@ function buildMatchDef(list, hs, quick) {
   const roles = [], prefs = [];
   humans.forEach((p, i) => {
     const name = sanitizeName(p.presence.n);
-    if (i === aIdx) roles.push([p.peer, 'a', name, '', 0]);
-    else if (prefs.length < cap) { roles.push([p.peer, 'g', name, '', 0]); prefs.push(WEAPONS[p.presence.w] ? p.presence.w : 'rifle'); }
+    if (i === aIdx) roles.push([p.peer, 'a', name, '', 0, cosStr(parseCos(p.presence.cs))]);
+    else if (prefs.length < cap) { roles.push([p.peer, 'g', name, '', 0, cosStr(parseCos(p.presence.cs))]); prefs.push(WEAPONS[p.presence.w] ? p.presence.w : 'rifle'); }
   });
   const used = {};
   const ws = assignWeapons(prefs, used);
@@ -2835,7 +3169,7 @@ function backToRoom() {
 function startFromDef(m, host) {
   S.played.add(m.id);
   S.mode = 'mp'; S.matchId = m.id; S.hostPeer = host.peer; S.sim = host.sameTab;
-  const roles = (Array.isArray(m.roles) ? m.roles : []).slice(0, 10).map(([peer, r, n, w, ai]) => ({ id: String(peer), role: r === 'a' ? 'a' : 'g', name: sanitizeName(n), weapon: WEAPONS[w] ? w : 'rifle', ai: ai === 1, ctrl: peer === R.myPeer ? 'local' : 'remote' }));
+  const roles = (Array.isArray(m.roles) ? m.roles : []).slice(0, 10).map(([peer, r, n, w, ai, cs]) => ({ id: String(peer), role: r === 'a' ? 'a' : 'g', name: sanitizeName(n), weapon: WEAPONS[w] ? w : 'rifle', ai: ai === 1, ctrl: peer === R.myPeer ? 'local' : 'remote', cos: ai === 1 ? null : parseCos(cs) }));
   const mapKey = m.map && typeof m.map === 'object' ? { gen: clamp(m.map.gen | 0, 1, 99999) } : clamp(m.map | 0, 0, MAPS.length - 1);
   S.soloRole = null;
   const diff = applyDiff(m.diff ?? 1, 1);

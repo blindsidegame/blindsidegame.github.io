@@ -79,7 +79,7 @@ details li{margin:3px 0}
 .split small{display:block;font-weight:500;font-size:12px;opacity:.8}
 </style>
 <section id="menu" class="screen">
-  <div class="bar"><button id="helpBtn" class="ghost helpb">How to play</button><button id="installBtn" class="ghost helpb" hidden>Install app</button><span style="flex:1"></span><claude-people></claude-people><claude-share></claude-share></div>
+  <div class="bar"><button id="helpBtn" class="ghost helpb">How to play</button><button id="installBtn" class="ghost helpb" hidden>Install app</button><span style="flex:1"></span><button id="coinPill" class="ghost helpb coinpill">🪙 <b id="coinN">0</b></button><claude-people></claude-people><claude-share></claude-share></div>
   <div class="wrap hero">
     <p id="installTip" class="card desc" hidden style="color:#d6dcf2">On iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen". On Android: open the browser menu and tap "Install app".</p>
     <h1 class="logo title">BLIND<span>SIDE</span></h1>
@@ -111,6 +111,7 @@ details li{margin:3px 0}
       <div id="rooms" class="rooms"></div>
       <div id="netState">Connecting to multiplayer…</div>
     </div>
+    <div class="row extra"><button id="shopBtn" class="primary">🛒 Shop</button><button id="profBtn" class="blue">👤 Profile</button></div>
     <div class="row extra"><button id="fbBtn" class="ghost">💬 Feedback</button><button id="supBtn" class="ghost">❤ Support creator</button></div>
     <p class="desc" style="text-align:center;margin:2px 0 0"><a href="https://blindsidegame.github.io/terms.html" target="_blank" rel="noopener" style="color:#94a0c2">Terms</a> · <a href="https://blindsidegame.github.io/privacy.html" target="_blank" rel="noopener" style="color:#94a0c2">Privacy</a></p>
     <div class="row extra"><button id="frBtn" class="ghost">👥 Friends</button><button id="newsBtn" class="ghost">📢 What's new <span id="newsVer" class="tagme"></span></button></div>
@@ -136,6 +137,60 @@ details li{margin:3px 0}
 .nv.old{opacity:.7}
 </style>
 
+
+<section id="shop" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Shop</h2><span class="coinbig">🪙 <b id="shopCoins">0</b></span><button id="shopClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="chips" id="shopTabs"><button data-t="sk" class="on">Assassin skins</button><button data-t="gk">Guard skins</button><button data-t="kf">Kill effects</button><button data-t="tr">Trails</button></div>
+    <div id="shopGrid" class="sgrid"></div>
+    <p class="desc" style="text-align:center">Earn coins by playing: kills, damage, wins. Online matches pay 1.5×. Items are looks only.</p>
+  </div>
+</section>
+<section id="profile" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Profile</h2><button id="profClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="card" id="acctBox">
+      <p class="lbl" style="margin:0">Account</p>
+      <div id="acctOut">
+        <p class="desc" id="acctNote" style="margin:4px 0 8px">Sign in to save your coins, skins and stats online and use them on any device.</p>
+        <button id="gBtn" class="blue">Sign in with Google</button>
+        <input id="emIn" type="email" autocomplete="email" placeholder="Email" maxlength="120">
+        <input id="pwIn" type="password" autocomplete="current-password" placeholder="Password (6+ characters)" maxlength="128">
+        <div class="row"><button id="siBtn" class="primary">Sign in</button><button id="suBtn" class="ghost">Create account</button></div>
+        <button id="fpBtn" class="ghost lnk">Forgot password?</button>
+      </div>
+      <div id="acctIn" hidden><p style="margin:4px 0">Signed in as <b id="acctEmail"></b></p><p class="desc" id="syncNote" style="margin:0 0 8px"></p><button id="soBtn" class="ghost">Sign out</button></div>
+      <p class="tagme" id="acctMsg" role="status" style="min-height:18px;margin:6px 0 0"></p>
+    </div>
+    <div class="card"><p class="lbl" style="margin:0 0 6px">Stats</p><div id="statGrid" class="stgrid"></div></div>
+  </div>
+</section>
+<style>
+#shop,#profile{background:rgba(7,11,22,.95)}
+.coinpill b{color:var(--amber)}
+.coinbig{flex:0 0 auto;font-weight:700;font-size:17px}.coinbig b{color:var(--amber)}
+.sgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.si{background:#121a33;border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.si.eq{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
+.sw{width:64px;height:64px;border-radius:50%;position:relative;box-shadow:inset 0 -6px 12px rgba(0,0,0,.35)}
+.sw i{position:absolute;left:14%;right:14%;top:44%;height:14%;border-radius:4px}
+.si .nm{font-weight:700;font-size:14px}.si .pr{font-size:13px;color:var(--mute)}
+.si button{min-height:34px;width:100%;font-size:13px;padding:0 8px}
+.cbh{display:flex;justify-content:space-between;align-items:center;font-weight:700}.cbh b{color:var(--amber);font-size:20px}
+.clines{font-size:13px;color:#c9d0ea;margin:6px 0}.clines div{display:flex;justify-content:space-between}
+.cbal{font-size:13px;color:var(--mute)}.cbal b{color:var(--amber)}
+.rtab{display:grid;grid-template-columns:1fr auto auto auto auto;gap:4px 10px;font-size:13px;align-items:center}
+.rtab .h{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.rtab .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.rtab .n i{width:9px;height:9px;border-radius:50%;flex:none}
+.rtab .me{color:var(--amber);font-weight:700}.rtab .dead{opacity:.6}
+.rtab .r{text-align:right;font-variant-numeric:tabular-nums}
+.mvp{font-size:10px;font-weight:800;color:#1b1404;background:var(--amber);border-radius:6px;padding:1px 5px}
+.stgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stgrid div{background:#121a33;border-radius:12px;padding:8px;text-align:center}.stgrid b{display:block;font-size:18px;color:var(--amber)}.stgrid span{font-size:11px;color:var(--mute)}
+#acctBox input{width:100%;box-sizing:border-box;margin:6px 0 0;background:#0c1224;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit}
+#acctBox .row{margin-top:8px}.lnk{border:0!important;background:none!important;color:var(--mute);font-size:13px;min-height:30px}
+</style>
 <section id="friends" class="screen" hidden>
   <div class="wrap" style="margin:auto 0">
     <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Friends</h2><button id="frClose" class="ghost" style="flex:0 0 auto">Close</button></div>
@@ -363,6 +418,8 @@ details li{margin:3px 0}
     <h2 id="resTitle" class="title">YOU WIN</h2>
     <p id="resWhy"></p>
     <div class="card stats"><div><b id="stK">0</b><span>Kills</span></div><div><b id="stT">0:00</b><span>Time</span></div></div>
+    <div id="coinBox" class="card" hidden><div class="cbh"><span>Coins earned</span><b>+<span id="coinTot">0</span> 🪙</b></div><div id="coinLines" class="clines"></div><div class="cbal">Balance: <b id="coinBal">0</b> 🪙</div></div>
+    <div id="repBox" class="card" hidden><p class="lbl" style="margin:0 0 6px">Match report</p><div id="repTable" class="rtab"></div></div>
     <div id="resFr" class="card" hidden><p class="lbl" style="margin:0">Players in this match</p><div id="resFrList" class="frlist"></div></div>
     <button id="resMain" class="primary">Next level</button>
     <button id="resAlt" class="ghost">Menu</button>
