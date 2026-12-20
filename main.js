@@ -1967,7 +1967,7 @@ $('helpClose').onclick = $('helpClose2').onclick = () => showScreen(helpFrom);
 // ---- Creator settings: fill these in to switch the features on ----
 // feedbackKey: Web3Forms access key (free, from web3forms.com); feedback arrives by email.
 // supportUrl: a tip page such as https://ko-fi.com/yourname. supportQr: an image path such as icons/duitnow.png
-const CREATOR = { feedbackKey: 'dd901b0a-e055-4fab-b06c-90870cdf2006', supportUrl: '', supportQr: 'icons/duitnow.jpg' };
+const CREATOR = { feedbackKey: 'dd901b0a-e055-4fab-b06c-90870cdf2006', supportUrl: '', supportQr: 'icons/tip-qr.jpg' };
 // Google Play does not allow outside payment links in the app, so hide tipping there.
 const inPlayApp = (() => { try { if (document.referrer.startsWith('android-app://')) sessionStorage.setItem('twa', '1'); return sessionStorage.getItem('twa') === '1'; } catch { return false; } })();
 if (inPlayApp) $('supBtn').hidden = true;
