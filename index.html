@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Blindside</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#070b16">
+<meta name="description" content="A top-down stealth game: one assassin who sees everything against guards who only see what their flashlight lights up. Play solo or online.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Blindside">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./icons/icon-192.png">
+<meta property="og:title" content="Blindside">
+<meta property="og:description" content="One assassin. Guards who can only see their flashlight. Play in your browser.">
+<meta property="og:image" content="./icons/icon-1024.png">
+
+<meta name="claude:search" content="Blindside is a top-down stealth action game in the style of Hunter Assassin, playable solo or online with friends. One player is the assassin who sees the whole map and kills guards from behind; the others are guards who see only what their flashlight cone lights up and must talk to each other with pings and quick chat. Low-poly 3D night scene with walls, crates, flashlight beams and tap-to-move controls.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<script>(function(){try{var c=document.createElement('canvas');if(c.getContext('webgl2')||c.getContext('webgl'))return;}catch(e){}
+document.addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.style.cssText='position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:#070a12;color:#e8ecf5;font:16px/1.5 system-ui,sans-serif;text-align:center';
+d.innerHTML='<div><h2 style="margin:0 0 8px">3D graphics are turned off</h2><p style="margin:0;opacity:.8">Blindside needs WebGL. Try Chrome or Safari, turn on hardware acceleration, or update your browser.</p></div>';document.body.appendChild(d);});})();</script>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js"}}</script>
+<script src="./lib/mqtt.min.js"></script>
+<style>
+:root{color-scheme:dark;--night:#070b16;--panel:rgba(12,17,33,.86);--line:rgba(160,180,255,.16);--ink:#eef2ff;--mute:#94a0c2;--amber:#ffc861;--red:#ff3d5e;--blue:#4da3ff;--green:#5fe3a1}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--night);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:14px;min-height:44px;padding:0 18px;font-weight:700;background:#1b2440;transition:transform .12s,background .15s}
+button:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+input{background:#0d1428;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;font-size:16px}
+.title{font-family:"Russo One",Rubik,system-ui,sans-serif;letter-spacing:.01em;line-height:1.05}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Game view"></canvas>
+
+<style>
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;overflow-y:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(7,11,22,.35) 0%,rgba(7,11,22,.15) 35%,rgba(7,11,22,.88) 70%,rgba(7,11,22,.97) 100%)}
+.wrap{width:100%;max-width:440px;display:flex;flex-direction:column;gap:12px}
+.bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;width:100%;max-width:440px;min-height:36px}
+.helpb{min-height:40px;font-size:14px;background:rgba(12,17,33,.75)}
+.screen{touch-action:none}
+.hero{margin-top:auto;padding-top:24vh}
+.logo{font-size:clamp(44px,13vw,64px);margin:0;color:#fff;text-shadow:0 0 30px rgba(255,200,97,.35)}
+.logo span{color:var(--amber)}
+.tag{margin:4px 0 6px;color:#c9d2ee;max-width:34ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.primary{background:var(--amber);color:#1b1404;font-size:17px;min-height:54px}
+.danger{background:var(--red);color:#fff}
+.blue{background:var(--blue);color:#06142a}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.lbl{font-size:13px;color:var(--mute);margin:0}
+.rooms{display:flex;flex-direction:column;gap:6px}
+.rooms button{display:flex;justify-content:space-between;align-items:center;background:#121a33;font-weight:500;text-align:left}
+.rooms b{color:var(--amber);font-family:"Russo One",Rubik,sans-serif;font-weight:400}
+details{color:#c9d2ee;font-size:14px}
+summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:32px}
+details ul{margin:6px 0 0;padding-left:18px}
+details li{margin:3px 0}
+#netState{font-size:13px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:38px;padding:0 12px;font-size:14px;font-weight:500;background:#121a33;border:1px solid var(--line);color:var(--ink)}
+.chips button.on{background:var(--amber);color:#1b1404;font-weight:700;border-color:transparent}
+.desc{font-size:13px;color:var(--mute);margin:0;min-height:18px}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.split button{font-size:15px;line-height:1.2;padding:6px 10px;min-height:58px}
+.split small{display:block;font-weight:500;font-size:12px;opacity:.8}
+</style>
+<section id="menu" class="screen">
+  <div class="bar"><button id="helpBtn" class="ghost helpb">How to play</button><button id="installBtn" class="ghost helpb" hidden>Install app</button><span style="flex:1"></span><claude-people></claude-people><claude-share></claude-share></div>
+  <div class="wrap hero">
+    <p id="installTip" class="card desc" hidden style="color:#d6dcf2">On iPhone or iPad: tap the Share button in Safari, then "Add to Home Screen". On Android: open the browser menu and tap "Install app".</p>
+    <h1 class="logo title">BLIND<span>SIDE</span></h1>
+    <p class="tag">One assassin who sees everything. Guards who only see what their flashlight lights up.</p>
+    <div class="card">
+      <label class="lbl" for="nameIn">Your name</label>
+      <input id="nameIn" maxlength="14" autocomplete="nickname" placeholder="Name">
+      <p class="lbl">Play solo</p>
+      <div class="split">
+        <button id="soloBtn" class="primary">Assassin<small id="lvA">Level 1</small></button>
+        <button id="soloGBtn" class="blue">Guard<small id="lvG">Level 1</small></button>
+      </div>
+      <p class="lbl">Your guard weapon</p>
+      <div id="wpMenu" class="chips"></div>
+      <p id="wpDescMenu" class="desc"></p>
+      <p class="lbl">AI assassin difficulty</p>
+      <div id="dfMenu" class="chips"></div>
+      <p class="lbl">Audio</p>
+      <div id="sndMenu" class="chips"></div>
+    </div>
+    <div class="card">
+      <p class="lbl">Play online — I want to be</p>
+      <div id="qpRole" class="chips"></div>
+      <button id="qpBtn" class="primary" disabled>Quick Play</button>
+      <p id="qpCount" class="desc"></p>
+      <p class="lbl">Or play with friends</p>
+      <button id="createBtn" class="blue" disabled>Create private room</button>
+      <div class="row"><input id="codeIn" maxlength="4" placeholder="Room code" autocapitalize="characters" style="text-transform:uppercase"><button id="joinBtn" disabled style="flex:0 0 auto">Join</button></div>
+      <div id="rooms" class="rooms"></div>
+      <div id="netState">Connecting to multiplayer…</div>
+    </div>
+    <div class="row extra"><button id="fbBtn" class="ghost">💬 Feedback</button><button id="supBtn" class="ghost">❤ Support creator</button></div>
+  </div>
+</section>
+
+
+<section id="feedback" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Feedback</h2><button id="fbClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="card">
+      <p class="lbl">What is it about?</p>
+      <div class="chips" id="fbKind"><button class="on" data-k="Idea">Idea</button><button data-k="Bug">Bug</button><button data-k="Balance">Balance</button><button data-k="Other">Other</button></div>
+      <p class="lbl">Your message</p>
+      <textarea id="fbMsg" maxlength="1000" rows="5" placeholder="What did you like, what broke, what should change?"></textarea>
+      <div class="tagme" id="fbCount" style="text-align:right">0 / 1000</div>
+      <p class="lbl">Contact (optional, if you want a reply)</p>
+      <input id="fbContact" maxlength="80" placeholder="Email or Instagram">
+      <input id="fbTrap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
+      <p class="tagme" id="fbStatus" role="status" style="min-height:20px;margin:8px 0 0"></p>
+    </div>
+    <button id="fbSend" class="primary">Send feedback</button>
+  </div>
+</section>
+<section id="support" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">Support the creator</h2><button id="supClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="card howto">
+      <p style="margin:0 0 10px;color:#d6dcf2">Blindside is free and made by one student. If you enjoy it, a small tip helps keep the servers and updates going. Thank you!</p>
+      <a id="supLink" class="primary supbtn" target="_blank" rel="noopener" hidden>Send a tip</a>
+      <div id="supQrWrap" hidden style="text-align:center;margin-top:12px"><p class="lbl" style="margin:0 0 6px">Scan with Touch 'n Go or any Malaysian banking app (DuitNow)</p><img id="supQr" alt="Touch n Go DuitNow QR code" style="width:min(300px,78vw);border-radius:14px"></div>
+      <p id="supNone" class="tagme" hidden>Tipping isn't set up yet. Check back soon!</p>
+    </div>
+  </div>
+</section>
+<style>
+#feedback,#support{background:rgba(7,11,22,.95)}
+#fbMsg,#fbContact{width:100%;box-sizing:border-box;background:#0c1224;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;resize:vertical}
+.extra button{min-height:46px;font-size:15px}
+.supbtn{display:block;text-align:center;text-decoration:none;padding:14px;border-radius:14px}
+</style>
+<section id="help" class="screen" hidden>
+  <div class="wrap" style="margin:auto 0">
+    <div class="row" style="align-items:center"><h2 class="title" style="margin:0;font-size:30px">How to play</h2><button id="helpClose" class="ghost" style="flex:0 0 auto">Close</button></div>
+    <div class="card howto">
+      <ul>
+        <li><b>Move:</b> tap where you want to go, or hold and drag (assassin). WASD or arrows on a keyboard.</li>
+        <li><b>Assassin:</b> touch a guard from behind or the side to kill him. If he sees you, he shoots, but a stab in his face still lands. Shield guards can't be stabbed from the front. Each kill heals 15 HP, and staying unseen for 4 seconds slowly heals you. Health boxes heal 45 but make noise.</li>
+        <li><b>Guard types:</b> rifle (all-round), shotgun (red helmet, short wide cone), sniper (long laser line), shield, shield + shotgun.</li>
+        <li><b>Guard:</b> you only see your flashlight cone. On touch, the left side of the screen is a move joystick and the right side aims your light (it stays where you aim, so you can back up while watching ahead). Desktop: WASD + mouse. You shoot on sight automatically.</li>
+        <li><b>Alert:</b> spotting the assassin or hearing a kill makes your cone wider and longer for a few seconds.</li>
+        <li><b>Talk:</b> guards long-press to ping a spot, or use the quick chat bar. Dead guards spectate but can't talk.</li>
+        <li><b>Win:</b> the assassin must kill every guard before the timer ends. Guards win by killing the assassin or surviving.</li>
+        <li><b>Rooms:</b> if nobody picks assassin, an AI assassin hunts the team. AI guards fill out the squad.</li>
+      </ul>
+    </div>
+    <button id="helpClose2" class="primary">Got it</button>
+    <p class="desc" style="text-align:center"><a href="./privacy.html" style="color:#94a0c2">Privacy</a></p>
+  </div>
+</section>
+<style>
+#help{background:rgba(7,11,22,.95)}
+.howto ul{margin:0;padding-left:18px;color:#d6dcf2;font-size:15px}
+.howto li{margin:6px 0}
+#room .wrap{margin-top:auto}
+.code{font-size:56px;color:var(--amber);margin:0;letter-spacing:.08em}
+.plist{display:flex;flex-direction:column;gap:6px}
+.pl{display:flex;align-items:center;gap:10px;background:#121a33;border-radius:12px;padding:10px 12px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.pl .nm{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px}
+.pill.a{background:var(--red);color:#fff}
+.pill.g{background:var(--blue);color:#06142a}
+.tagme{font-size:12px;color:var(--mute)}
+.set{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.step{display:flex;align-items:center;gap:6px}
+.step button{min-width:44px;padding:0}
+.step span{min-width:64px;text-align:center;font-weight:700}
+#roomMsg{font-size:14px;color:var(--mute);text-align:center;min-height:20px}
+</style>
+<section id="room" class="screen" hidden>
+  <div class="wrap">
+    <div id="qpBox" class="card" style="align-items:center;text-align:center" hidden>
+      <p id="qpTitle" class="title" style="margin:0;font-size:28px">Finding players…</p>
+      <p id="qpLeft" class="code title" style="font-size:44px"></p>
+      <p id="qpNote" class="desc"></p>
+    </div>
+    <div id="codeCard" class="card" style="align-items:center;text-align:center">
+      <p class="lbl">Room code — friends type this to join</p>
+      <p id="roomCode" class="code title">----</p>
+    </div>
+    <div class="card">
+      <p class="lbl">Players</p>
+      <div id="plist" class="plist"></div>
+      <div class="row"><button id="pickA" class="danger">Be assassin</button><button id="pickG" class="blue">Be guard</button><button id="pickX" class="ghost" hidden>Any</button></div>
+      <div id="wpRoomWrap"><p class="lbl">Your guard weapon</p><div id="wpRoom" class="chips"></div><p id="wpDescRoom" class="desc"></p></div>
+    </div>
+    <div id="hostSet" class="card">
+      <div class="set"><span>Map</span><div class="step"><button id="mapPrev" aria-label="Previous map">‹</button><span id="mapName">Warehouse</span><button id="mapNext" aria-label="Next map">›</button></div></div>
+      <div class="set"><span>AI guards</span><div class="step"><button id="botDn" aria-label="Fewer AI guards">−</button><span id="botN">2</span><button id="botUp" aria-label="More AI guards">+</button></div></div>
+      <div class="set"><span>Time limit</span><div class="step"><button id="durDn" aria-label="Shorter">−</button><span id="durN">3:00</span><button id="durUp" aria-label="Longer">+</button></div></div>
+      <div class="set"><span>AI assassin</span><div class="step"><button id="dfDn" aria-label="Easier">−</button><span id="dfN">Normal</span><button id="dfUp" aria-label="Harder">+</button></div></div>
+      <button id="shuffleBtn" class="ghost">Random assassin</button>
+    </div>
+    <button id="startBtn" class="primary">Start match</button>
+    <p id="roomMsg"></p>
+    <button id="leaveBtn" class="ghost">Leave room</button>
+  </div>
+</section>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud .top{position:absolute;top:max(10px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;font-weight:700;font-size:14px;white-space:nowrap}
+#roleChip.a{color:var(--red)}#roleChip.g{color:var(--blue)}
+#timer{font-family:"Russo One",Rubik,system-ui,sans-serif;font-weight:400;font-size:18px}
+#left{display:flex;gap:4px;align-items:center}
+.gi{width:10px;height:14px;border-radius:3px;background:var(--blue)}
+.gi.dead{background:#3a4360}
+#feed{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 46px);left:10px;display:flex;flex-direction:column;gap:4px;max-width:75%}
+.msg{background:rgba(10,14,28,.78);border-left:3px solid var(--blue);padding:4px 10px;border-radius:8px;font-size:14px;animation:fadein .2s}
+.msg.r{border-color:var(--red)}.msg.y{border-color:var(--amber)}
+@keyframes fadein{from{opacity:0;transform:translateX(-8px)}}
+#center{position:absolute;top:38%;left:0;right:0;text-align:center;font-family:"Russo One",Rubik,system-ui,sans-serif;font-size:clamp(26px,8vw,44px);text-shadow:0 4px 24px rgba(0,0,0,.8);transition:opacity .3s}
+#hud .bottom{position:absolute;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;align-items:center}
+#hpWrap{width:min(320px,80%);height:12px;border-radius:99px;background:rgba(10,14,28,.8);border:1px solid var(--line);overflow:hidden}
+#hpBar{height:100%;width:100%;background:linear-gradient(90deg,#ff3d5e,#ff8a5e);transition:width .15s}
+#hpBar.regen{background:linear-gradient(90deg,#2fbf7d,#7ff0b8);animation:pulse 1s infinite}
+#hpBar.gain{background:#7ff0b8}
+@keyframes pulse{50%{filter:brightness(1.35)}}
+#comms{display:flex;gap:6px;overflow-x:auto;max-width:100%;pointer-events:auto;padding:2px;scrollbar-width:none}
+#comms button{flex:none;min-height:42px;font-size:14px;background:rgba(18,26,51,.92);border:1px solid var(--line)}
+#comms button.on{background:var(--amber);color:#1b1404}
+#chatRow{display:flex;gap:6px;width:min(420px,100%);pointer-events:auto}
+#chatRow input{flex:1}
+#musicBtn{position:absolute;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 88px);pointer-events:auto;min-height:36px;font-size:13px;background:rgba(12,17,33,.7)}
+#quitBtn{position:absolute;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 46px);pointer-events:auto;min-height:36px;font-size:13px;background:rgba(12,17,33,.7)}
+#pings{position:absolute;inset:0}
+#stick,#aimRing{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(160,190,255,.35);background:rgba(20,30,60,.25)}
+#aimRing{border-color:rgba(255,200,97,.45);width:90px;height:90px;margin:-45px 0 0 -45px}
+#stick i,#aimRing i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(160,190,255,.55)}
+#aimRing i{background:rgba(255,200,97,.7);width:30px;height:30px;margin:-15px 0 0 -15px}
+.edge{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:var(--amber);color:#1b1404;display:grid;place-items:center;font-weight:700;font-size:16px;box-shadow:0 0 14px rgba(255,200,97,.7)}
+.edge.r{background:var(--red);color:#fff}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(255,30,60,.55) 100%);opacity:0;transition:opacity .25s}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:screen}
+#streak{position:fixed;left:0;right:0;top:27%;text-align:center;pointer-events:none;opacity:0;--c:#ffc861}
+#streak b{display:block;font:400 clamp(40px,12vw,66px)/1 "Russo One",Rubik,system-ui,sans-serif;color:var(--c);text-shadow:0 0 18px var(--c),0 0 42px var(--c),0 4px 0 rgba(0,0,0,.6);letter-spacing:.02em}
+#streak span{display:block;margin-top:8px;font:700 15px Rubik,sans-serif;color:#fff;letter-spacing:.12em;text-shadow:0 2px 8px #000}
+#streak.sm b{font-size:clamp(24px,7vw,34px)}
+#streak.pop{animation:spop 1.7s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes spop{0%{opacity:0;transform:scale(2.4) rotate(-4deg)}12%{opacity:1;transform:scale(.92) rotate(1deg)}20%{transform:scale(1.06)}28%{transform:scale(1)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1) translateY(-14px)}}
+#count{position:fixed;inset:0;display:grid;place-items:center;padding-top:30vh;pointer-events:none;font-family:"Russo One",Rubik,system-ui,sans-serif;font-size:96px;color:#fff;text-shadow:0 0 40px rgba(255,200,97,.6)}
+#hint{position:absolute;left:0;right:0;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 64px);text-align:center;font-size:14px;color:#d8def5;text-shadow:0 2px 8px #000;transition:opacity .6s}
+</style>
+<div id="hud" hidden>
+  <div class="top">
+    <div id="roleChip" class="chip"></div>
+    <div id="timer" class="chip"></div>
+    <div id="left" class="chip"></div>
+  </div>
+  <div id="feed" aria-live="polite"></div>
+  <div id="center"></div>
+  <div id="pings"></div>
+  <div id="stick" hidden><i></i></div>
+  <div id="aimRing" hidden><i></i></div>
+  <div id="hint"></div>
+  <div class="bottom">
+    <div id="chatRow" hidden><input id="chatIn" maxlength="60" placeholder="Message your team" enterkeyhint="send"><button id="chatSend" class="blue">Send</button></div>
+    <div id="comms" hidden>
+      <button id="pingBtn">Ping</button>
+      <button data-q="Seen him!">Seen him!</button>
+      <button data-q="Over here">Over here</button>
+      <button data-q="Help!">Help!</button>
+      <button data-q="Clear">Clear</button>
+      <button data-q="Watch my back">Watch my back</button>
+      <button id="chatBtn">Chat…</button>
+    </div>
+    <div id="hpWrap"><div id="hpBar"></div></div>
+  </div>
+  <button id="quitBtn" class="ghost">Exit</button>
+  <button id="musicBtn" class="ghost">Music on</button>
+</div>
+<div id="vignette"></div>
+<div id="flash"></div>
+<div id="streak" aria-live="polite"><b></b><span></span></div>
+<div id="count"></div>
+
+<style>
+#result .wrap{margin:auto 0}
+#resTitle{font-size:clamp(40px,12vw,60px);margin:0;text-align:center}
+#resWhy{text-align:center;color:#c9d2ee;margin:0}
+.card.stats{flex-direction:row;justify-content:center;gap:40px}
+.stats div{text-align:center}
+.stats b{display:block;font-family:"Russo One",Rubik,sans-serif;font-weight:400;font-size:28px;color:var(--amber)}
+.stats span{font-size:13px;color:var(--mute)}
+</style>
+<section id="result" class="screen" hidden>
+  <div class="wrap">
+    <h2 id="resTitle" class="title">YOU WIN</h2>
+    <p id="resWhy"></p>
+    <div class="card stats"><div><b id="stK">0</b><span>Kills</span></div><div><b id="stT">0:00</b><span>Time</span></div></div>
+    <button id="resMain" class="primary">Next level</button>
+    <button id="resAlt" class="ghost">Menu</button>
+  </div>
+</section>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
